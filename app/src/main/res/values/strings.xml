@@ -1,0 +1,62 @@
+<resources>
+    <string name="app_name">Abhishek Jewellers</string>
+    <string name="app_tagline">Udhaar &amp; Girvi Bahi-Khata</string>
+    <string name="shri_ganeshay">|| श्री गणेशाय नमः ||</string>
+
+    <!-- Dashboard KPIs -->
+    <string name="kpi_udhaar_baaki">Total Udhaar Baaki</string>
+    <string name="kpi_udhaar_baaki_sub">Baaki lena hai</string>
+    <string name="kpi_total_jama">Total Jama</string>
+    <string name="kpi_total_jama_sub">Kul prapt raashi</string>
+    <string name="kpi_active_girvi">Active Girvi</string>
+    <string name="kpi_total_customers">Total Customers</string>
+    <string name="kpi_customers_sub">Registered grahak</string>
+
+    <!-- Search & Filters -->
+    <string name="search_placeholder">Naam, mobile ya samaan khojein…</string>
+    <string name="filter_all">Sabhi</string>
+    <string name="filter_udhaar_baaki">Udhaar Baaki</string>
+    <string name="filter_girvi_active">Girvi Active</string>
+    <string name="filter_settled">Settled / Chhuda</string>
+
+    <!-- Entry Modes -->
+    <string name="mode_udhaar_title">Samaan / Udhaar Khata</string>
+    <string name="mode_udhaar_short">Udhaar Khata</string>
+    <string name="mode_girvi_title">Girvi / Rehan Khata</string>
+    <string name="mode_girvi_short">Girvi Khata</string>
+
+    <!-- Primary Actions -->
+    <string name="action_new_entry">Naya Khata</string>
+    <string name="action_jama_karein">Jama Karein</string>
+    <string name="action_girvi_chhudayein">Chhudayein</string>
+    <string name="action_parchi">Parchi</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_backup_tools">Backup &amp; Data</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save Khata</string>
+    <string name="action_update">Update Khata</string>
+
+    <!-- Receipt / Parchi -->
+    <string name="parchi_title">Parchi / Receipt</string>
+    <string name="parchi_copy_whatsapp">Copy WhatsApp</string>
+    <string name="parchi_share">Share</string>
+    <string name="parchi_print">Print / PDF</string>
+
+    <!-- Backup & Sample Data -->
+    <string name="backup_export_csv">Export Ledger to CSV</string>
+    <string name="backup_export_json">Export Backup (JSON)</string>
+    <string name="backup_import_json">Import Backup (JSON)</string>
+    <string name="backup_clear_sample">Clear Sample Data</string>
+    <string name="backup_reload_sample">Load Sample Data</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_brand_emblem">Abhishek Jewellers emblem</string>
+    <string name="cd_backup_menu">Open backup and data management</string>
+    <string name="cd_call_customer">Call customer</string>
+    <string name="cd_expand_entry">Expand or collapse ledger details</string>
+    <string name="cd_clear_search">Clear search query</string>
+    <string name="cd_empty_khata">Empty ledger illustration</string>
+    <string name="cd_pick_date">Pick date</string>
+    <string name="cd_close_dialog">Close</string>
+</resources>

@@ -1,11 +1,8 @@
-<div align="center">
+# Abhishek Jewellers — Udhaar & Girvi Khata
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Android Jetpack Compose app for Indian jewellery shops to manage customer **Udhaar (credit/item sales)** and **Girvi (pledged jewellery loans)** with Indian Rupee (`₹`) formatting, `DD/MM/YYYY` dates, automatic Girvi interest calculation, Parchi receipts (WhatsApp & Print/PDF), and CSV/JSON backup.
 
-  <h1>Built with AI Studio</h2>
+## Installable APK
 
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+- **Direct APK file in repository:** [`apk/Abhishek-Jewellers.apk`](apk/Abhishek-Jewellers.apk)
+- **Automated GitHub Builds:** Pushing to `main`/`master` (or running **Actions → Build Android APK** manually) automatically compiles the latest APK, uploads it as a build artifact, and attaches `Abhishek-Jewellers.apk` to the `latest` GitHub Release.

@@ -1,0 +1,6 @@
+{
+  "name": "Abhishek Jewellers",
+  "description": "Royal Indian jewellery shop Udhaar (credit sales) and Girvi (pledged jewellery loan) khata manager with interest calculator, Parchi receipts, and CSV/JSON backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
