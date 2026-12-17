@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Schedule
@@ -97,6 +98,7 @@ fun LedgerEntryCard(
     onAddPayment: () -> Unit,
     onSettleGirvi: () -> Unit,
     onOpenParchi: () -> Unit,
+    onSetReminder: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDeletePayment: (PaymentEntity) -> Unit,
@@ -312,11 +314,18 @@ fun LedgerEntryCard(
                                 bg = WarmSurfaceVariant,
                                 fg = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (entry.ratePerGram > 0) {
+                            if (entry.ratePerGram > 0 && item.billItems.size <= 1) {
                                 MetaChip(
                                     text = "${IndianFormatters.formatRupees(entry.ratePerGram)}/g",
                                     bg = RoyalMaroonContainer,
                                     fg = RoyalMaroon
+                                )
+                            }
+                            if (entry.discountAmount > 0) {
+                                MetaChip(
+                                    text = "-${IndianFormatters.formatRupees(entry.discountAmount)} Disc",
+                                    bg = JamaEmeraldBg,
+                                    fg = JamaEmerald
                                 )
                             }
                             if (isGirvi && entry.monthlyInterestRate > 0) {
@@ -548,6 +557,89 @@ fun LedgerEntryCard(
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
+                    if (item.billItems.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.8.dp, GoldenOutline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Bill Items (${item.billItems.size})",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = RoyalMaroon
+                                )
+                                item.billItems.forEachIndexed { idx, line ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}. ${line.itemName} (${line.purity}, ${IndianFormatters.formatWeight(line.netWeightGrams)})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = IndianFormatters.formatRupees(line.itemTotal),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = RoyalMaroon
+                                        )
+                                    }
+                                }
+                                if (entry.discountAmount > 0 || entry.gstIncluded) {
+                                    HorizontalDivider(color = SubtleDivider)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = buildString {
+                                                if (entry.discountAmount > 0) append("Discount: -${IndianFormatters.formatRupees(entry.discountAmount)}")
+                                                if (entry.discountAmount > 0) append(" • ")
+                                                append(if (entry.gstIncluded) "3% GST: ${IndianFormatters.formatRupees(entry.gstAmount)}" else "Kaccha Bill")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    if (!isSettled && entry.dueReminderDateMillis != null) {
+                        val diff = IndianFormatters.daysDiffFromToday(entry.dueReminderDateMillis)
+                        val remFg = when {
+                            diff < 0 -> UdhaarCrimson
+                            diff == 0 -> GirviAmber
+                            else -> RoyalMaroon
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                tint = remFg,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Due Reminder: ${IndianFormatters.formatDate(entry.dueReminderDateMillis)}" +
+                                    if (entry.dueReminderNote.isNotBlank()) " (${entry.dueReminderNote})" else "",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = remFg
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+
                     if (entry.notes.isNotBlank()) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
@@ -663,6 +755,34 @@ fun LedgerEntryCard(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
+                        }
+
+                        if (!isSettled && item.pendingDueAmount > 0.005) {
+                            OutlinedButton(
+                                onClick = onSetReminder,
+                                shape = RoundedCornerShape(13.dp),
+                                border = BorderStroke(1.dp, GirviAmber),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = GirviAmberBg.copy(alpha = 0.45f),
+                                    contentColor = RoyalMaroon
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("reminder_btn_${entry.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = GirviAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (entry.dueReminderDateMillis != null) "Edit Reminder" else "Reminder",
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
 

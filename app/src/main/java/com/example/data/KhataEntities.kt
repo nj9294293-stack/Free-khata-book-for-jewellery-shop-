@@ -40,6 +40,22 @@ enum class LedgerFilter(val label: String) {
     SETTLED("Settled / Chhuda")
 }
 
+enum class DiscountType(val label: String) {
+    FLAT("Flat (₹)"),
+    PERCENTAGE("Percent (%)");
+
+    companion object {
+        fun fromString(value: String): DiscountType =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: FLAT
+    }
+}
+
+enum class ReminderUrgency {
+    OVERDUE,
+    DUE_TODAY,
+    UPCOMING
+}
+
 @Entity(tableName = "khata_entries")
 data class KhataEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -66,10 +82,44 @@ data class KhataEntryEntity(
     val wastageAmount: Double = 0.0,
     val gstAmount: Double = 0.0,
     val gstIncluded: Boolean = false,
-    val rateCalculationSummary: String = ""
+    val rateCalculationSummary: String = "",
+    val subtotalAmount: Double = 0.0,
+    val discountType: String = DiscountType.FLAT.name,
+    val discountValue: Double = 0.0,
+    val discountAmount: Double = 0.0,
+    val dueReminderDateMillis: Long? = null,
+    val dueReminderNote: String = ""
 ) {
     val typeEnum: EntryType get() = EntryType.fromString(entryType)
 }
+
+@Entity(
+    tableName = "bill_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = KhataEntryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["entryId"])]
+)
+data class BillItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val entryId: Long,
+    val itemName: String,
+    val purity: String = "22K",
+    val netWeightGrams: Double = 0.0,
+    val ratePerGram: Double = 0.0,
+    val wastagePercent: Double = 0.0,
+    val wastageAmount: Double = 0.0,
+    val makingType: String = "PERCENTAGE",
+    val makingValue: Double = 0.0,
+    val makingChargeAmount: Double = 0.0,
+    val metalPrice: Double = 0.0,
+    val itemTotal: Double = 0.0
+)
 
 @Entity(
     tableName = "payments",
@@ -98,7 +148,12 @@ data class KhataEntryWithPayments(
         parentColumn = "id",
         entityColumn = "entryId"
     )
-    val payments: List<PaymentEntity>
+    val payments: List<PaymentEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "entryId"
+    )
+    val billItems: List<BillItemEntity> = emptyList()
 ) {
     val sortedPayments: List<PaymentEntity>
         get() = payments.sortedWith(compareByDescending<PaymentEntity> { it.dateMillis }.thenByDescending { it.id })
@@ -134,7 +189,24 @@ data class KhataEntryWithPayments(
             EntryType.UDHAAR -> entry.isSettled || udhaarBaaki <= 0.005
             EntryType.GIRVI -> entry.isSettled
         }
+
+    val pendingDueAmount: Double
+        get() = when {
+            isEffectivelySettled -> 0.0
+            entry.typeEnum == EntryType.GIRVI -> effectiveGirviPayable
+            else -> udhaarBaaki
+        }
 }
+
+data class PaymentReminderItem(
+    val entryWithPayments: KhataEntryWithPayments,
+    val folderId: String,
+    val dueDateMillis: Long,
+    val dueAmount: Double,
+    val urgency: ReminderUrgency,
+    val daysDiffFromToday: Int,
+    val note: String
+)
 
 /**
  * Unique customer folder grouped strictly by normalized Mobile Number (last 10 digits)
@@ -155,4 +227,7 @@ data class CustomerFolder(
 ) {
     val chronologicalEntries: List<KhataEntryWithPayments>
         get() = entries.sortedWith(compareByDescending<KhataEntryWithPayments> { it.entry.dateMillis }.thenByDescending { it.entry.id })
+
+    val activeRemindersCount: Int
+        get() = entries.count { !it.isEffectivelySettled && it.entry.dueReminderDateMillis != null }
 }

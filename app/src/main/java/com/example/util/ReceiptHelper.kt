@@ -31,18 +31,26 @@ object ReceiptHelper {
         if (e.phone.isNotBlank()) sb.appendLine("Mobile: ${e.phone}")
         if (e.address.isNotBlank()) sb.appendLine("Pata: ${e.address}")
         sb.appendLine("--------------------------------")
-        sb.appendLine("Samaan: *${e.itemName}*")
-        val weightDetail = buildString {
-            append("Purity: ${e.purity}")
-            if (e.grossWeightGrams > 0) {
-                if (isGirvi && e.netWeightGrams > 0 && e.netWeightGrams != e.grossWeightGrams) {
-                    append(" | Gross: ${IndianFormatters.formatWeight(e.grossWeightGrams)} | Net: ${IndianFormatters.formatWeight(e.netWeightGrams)}")
-                } else {
-                    append(" | Weight: ${IndianFormatters.formatWeight(e.grossWeightGrams)}")
+        if (item.billItems.isNotEmpty()) {
+            sb.appendLine("*Bill Items (${item.billItems.size}):*")
+            item.billItems.forEachIndexed { idx, line ->
+                val rateStr = if (line.ratePerGram > 0) " @ ${IndianFormatters.formatRupees(line.ratePerGram)}/g" else ""
+                sb.appendLine("${idx + 1}. *${line.itemName}* (${line.purity}, ${IndianFormatters.formatWeight(line.netWeightGrams)}$rateStr) = ${IndianFormatters.formatRupees(line.itemTotal)}")
+            }
+        } else {
+            sb.appendLine("Samaan: *${e.itemName}*")
+            val weightDetail = buildString {
+                append("Purity: ${e.purity}")
+                if (e.grossWeightGrams > 0) {
+                    if (isGirvi && e.netWeightGrams > 0 && e.netWeightGrams != e.grossWeightGrams) {
+                        append(" | Gross: ${IndianFormatters.formatWeight(e.grossWeightGrams)} | Net: ${IndianFormatters.formatWeight(e.netWeightGrams)}")
+                    } else {
+                        append(" | Weight: ${IndianFormatters.formatWeight(e.grossWeightGrams)}")
+                    }
                 }
             }
+            sb.appendLine(weightDetail)
         }
-        sb.appendLine(weightDetail)
         sb.appendLine("--------------------------------")
 
         if (isGirvi) {
@@ -62,9 +70,27 @@ object ReceiptHelper {
                 sb.appendLine("Anumanit Kul Deey: *${IndianFormatters.formatRupees(item.effectiveGirviPayable)}*")
             }
         } else {
+            if (e.subtotalAmount > 0 && e.subtotalAmount != e.totalAmount) {
+                sb.appendLine("Subtotal: ${IndianFormatters.formatRupees(e.subtotalAmount)}")
+            }
+            if (e.discountAmount > 0) {
+                sb.appendLine("Discount: -${IndianFormatters.formatRupees(e.discountAmount)}")
+            }
+            if (e.gstIncluded && e.gstAmount > 0) {
+                sb.appendLine("GST (3% Pakka): ${IndianFormatters.formatRupees(e.gstAmount)}")
+            } else if (e.subtotalAmount > 0 || item.billItems.isNotEmpty()) {
+                sb.appendLine("Bill Type: Kaccha Bill (No GST)")
+            }
             sb.appendLine("Kul Raashi: *${IndianFormatters.formatRupees(e.totalAmount)}*")
             sb.appendLine("Kul Jama: ${IndianFormatters.formatRupees(item.totalJama)}")
             sb.appendLine("Baaki Raashi: *${IndianFormatters.formatRupees(item.udhaarBaaki)}*")
+        }
+
+        if (!item.isEffectivelySettled && e.dueReminderDateMillis != null) {
+            sb.appendLine("Next Payment Date: *${IndianFormatters.formatDate(e.dueReminderDateMillis)}*")
+            if (e.dueReminderNote.isNotBlank()) {
+                sb.appendLine("Reminder Note: ${e.dueReminderNote}")
+            }
         }
 
         if (item.sortedPayments.isNotEmpty()) {
@@ -105,6 +131,33 @@ object ReceiptHelper {
             }
         } else "—"
 
+        val ornamentSectionHtml = if (item.billItems.isNotEmpty()) {
+            val itemRows = item.billItems.joinToString("") { line ->
+                val wt = IndianFormatters.formatWeight(line.netWeightGrams)
+                val rt = if (line.ratePerGram > 0) IndianFormatters.formatRupees(line.ratePerGram) else "—"
+                val extra = esc(
+                    listOfNotNull(
+                        if (line.wastageAmount > 0) "Wastage: ${IndianFormatters.formatRupees(line.wastageAmount)}" else null,
+                        if (line.makingChargeAmount > 0) "Making: ${IndianFormatters.formatRupees(line.makingChargeAmount)}" else null
+                    ).joinToString(" • ").ifBlank { "—" }
+                )
+                "<tr><td><b>${esc(line.itemName)}</b></td><td>${esc(line.purity)}</td><td>$wt</td><td>$rt</td><td>$extra</td><td class='amt'>${esc(IndianFormatters.formatRupees(line.itemTotal))}</td></tr>"
+            }
+            """
+                <table>
+                  <thead><tr><th>Item</th><th>Purity</th><th>Net Wt</th><th>Rate/g</th><th>Charges</th><th class="amt">Item Total</th></tr></thead>
+                  <tbody>$itemRows</tbody>
+                </table>
+            """.trimIndent()
+        } else {
+            """
+                <table>
+                  <tr><th>Samaan</th><td><b>${esc(e.itemName)}</b></td><th>Purity</th><td>${esc(e.purity)}</td></tr>
+                  <tr><th>Weight</th><td>${esc(weightText)}</td><th>Notes</th><td>${esc(e.notes.ifBlank { "—" })}</td></tr>
+                </table>
+            """.trimIndent()
+        }
+
         val financialRows = buildString {
             if (isGirvi) {
                 val calc = item.liveGirviInterest
@@ -121,9 +174,24 @@ object ReceiptHelper {
                     append("<tr class='total-row'><td>Estimated Net Payable</td><td class='amt'>${esc(IndianFormatters.formatRupees(item.effectiveGirviPayable))}</td></tr>")
                 }
             } else {
+                if (e.subtotalAmount > 0) {
+                    append("<tr><td>Combined Subtotal</td><td class='amt'>${esc(IndianFormatters.formatRupees(e.subtotalAmount))}</td></tr>")
+                }
+                if (e.discountAmount > 0) {
+                    append("<tr><td>Discount Deducted</td><td class='amt'>-${esc(IndianFormatters.formatRupees(e.discountAmount))}</td></tr>")
+                }
+                if (e.gstIncluded && e.gstAmount > 0) {
+                    append("<tr><td>GST (3% Pakka Bill)</td><td class='amt'>${esc(IndianFormatters.formatRupees(e.gstAmount))}</td></tr>")
+                } else if (e.subtotalAmount > 0 || item.billItems.isNotEmpty()) {
+                    append("<tr><td>GST Status</td><td class='amt'>Kaccha Bill (Excluded)</td></tr>")
+                }
                 append("<tr><td>Total Samaan Raashi</td><td class='amt'>${esc(IndianFormatters.formatRupees(e.totalAmount))}</td></tr>")
                 append("<tr><td>Total Jama Received</td><td class='amt'>${esc(IndianFormatters.formatRupees(item.totalJama))}</td></tr>")
                 append("<tr class='total-row'><td>Baaki Raashi (Pending)</td><td class='amt'>${esc(IndianFormatters.formatRupees(item.udhaarBaaki))}</td></tr>")
+            }
+            if (!item.isEffectivelySettled && e.dueReminderDateMillis != null) {
+                val notePart = if (e.dueReminderNote.isNotBlank()) " (${esc(e.dueReminderNote)})" else ""
+                append("<tr><td>Next Payment Due Date</td><td class='amt'>${IndianFormatters.formatDate(e.dueReminderDateMillis)}$notePart</td></tr>")
             }
         }
 
@@ -175,10 +243,7 @@ object ReceiptHelper {
                   <tr><th>Pata</th><td colspan="3">${esc(e.address.ifBlank { "—" })}</td></tr>
                 </table>
                 <div class="section-title">Samaan Vivaran (Ornament Details)</div>
-                <table>
-                  <tr><th>Samaan</th><td><b>${esc(e.itemName)}</b></td><th>Purity</th><td>${esc(e.purity)}</td></tr>
-                  <tr><th>Weight</th><td>${esc(weightText)}</td><th>Notes</th><td>${esc(e.notes.ifBlank { "—" })}</td></tr>
-                </table>
+                $ornamentSectionHtml
                 <div class="section-title">Hisaab Vivaran (Summary)</div>
                 <table>
                   $financialRows

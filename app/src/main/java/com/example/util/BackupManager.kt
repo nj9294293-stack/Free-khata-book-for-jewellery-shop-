@@ -1,5 +1,7 @@
 package com.example.util
 
+import com.example.data.BillItemEntity
+import com.example.data.DiscountType
 import com.example.data.EntryType
 import com.example.data.KhataEntryEntity
 import com.example.data.KhataEntryWithPayments
@@ -10,7 +12,7 @@ import org.json.JSONObject
 
 object BackupManager {
 
-    private const val BACKUP_VERSION = 1
+    private const val BACKUP_VERSION = 2
 
     fun exportToJson(entries: List<KhataEntryWithPayments>): String {
         val root = JSONObject()
@@ -52,6 +54,14 @@ object BackupManager {
                 put("gstAmount", e.gstAmount)
                 put("gstIncluded", e.gstIncluded)
                 put("rateCalculationSummary", e.rateCalculationSummary)
+                put("subtotalAmount", e.subtotalAmount)
+                put("discountType", e.discountType)
+                put("discountValue", e.discountValue)
+                put("discountAmount", e.discountAmount)
+                if (e.dueReminderDateMillis != null) {
+                    put("dueReminderDateMillis", e.dueReminderDateMillis)
+                }
+                put("dueReminderNote", e.dueReminderNote)
 
                 val payArr = JSONArray()
                 item.payments.forEach { p ->
@@ -66,6 +76,26 @@ object BackupManager {
                     )
                 }
                 put("payments", payArr)
+
+                val billItemsArr = JSONArray()
+                item.billItems.forEach { b ->
+                    billItemsArr.put(
+                        JSONObject().apply {
+                            put("itemName", b.itemName)
+                            put("purity", b.purity)
+                            put("netWeightGrams", b.netWeightGrams)
+                            put("ratePerGram", b.ratePerGram)
+                            put("wastagePercent", b.wastagePercent)
+                            put("wastageAmount", b.wastageAmount)
+                            put("makingType", b.makingType)
+                            put("makingValue", b.makingValue)
+                            put("makingChargeAmount", b.makingChargeAmount)
+                            put("metalPrice", b.metalPrice)
+                            put("itemTotal", b.itemTotal)
+                        }
+                    )
+                }
+                put("billItems", billItemsArr)
             }
             entriesArray.put(obj)
         }
@@ -73,7 +103,7 @@ object BackupManager {
         return root.toString(2)
     }
 
-    fun parseJsonBackup(jsonText: String): Result<List<Pair<KhataEntryEntity, List<PaymentEntity>>>> {
+    fun parseJsonBackup(jsonText: String): Result<List<Triple<KhataEntryEntity, List<PaymentEntity>, List<BillItemEntity>>>> {
         return try {
             val trimmed = jsonText.trim()
             if (trimmed.isEmpty()) {
@@ -90,7 +120,7 @@ object BackupManager {
                 root.getJSONArray("entries")
             }
 
-            val parsed = mutableListOf<Pair<KhataEntryEntity, List<PaymentEntity>>>()
+            val parsed = mutableListOf<Triple<KhataEntryEntity, List<PaymentEntity>, List<BillItemEntity>>>()
             for (i in 0 until entriesArray.length()) {
                 val obj = entriesArray.getJSONObject(i)
                 val customerName = obj.optString("customerName", "").trim()
@@ -108,6 +138,10 @@ object BackupManager {
 
                 val settledDateMillis = if (obj.has("settledDateMillis") && !obj.isNull("settledDateMillis")) {
                     obj.optLong("settledDateMillis", 0L).takeIf { it > 0L }
+                } else null
+
+                val reminderDateMillis = if (obj.has("dueReminderDateMillis") && !obj.isNull("dueReminderDateMillis")) {
+                    obj.optLong("dueReminderDateMillis", 0L).takeIf { it > 0L }
                 } else null
 
                 val totalAmount = obj.optDouble("totalAmount", 0.0).coerceAtLeast(0.0)
@@ -135,7 +169,13 @@ object BackupManager {
                     wastageAmount = obj.optDouble("wastageAmount", 0.0).coerceAtLeast(0.0),
                     gstAmount = obj.optDouble("gstAmount", 0.0).coerceAtLeast(0.0),
                     gstIncluded = obj.optBoolean("gstIncluded", false),
-                    rateCalculationSummary = obj.optString("rateCalculationSummary", "").trim()
+                    rateCalculationSummary = obj.optString("rateCalculationSummary", "").trim(),
+                    subtotalAmount = obj.optDouble("subtotalAmount", 0.0).coerceAtLeast(0.0),
+                    discountType = DiscountType.fromString(obj.optString("discountType", DiscountType.FLAT.name)).name,
+                    discountValue = obj.optDouble("discountValue", 0.0).coerceAtLeast(0.0),
+                    discountAmount = obj.optDouble("discountAmount", 0.0).coerceAtLeast(0.0),
+                    dueReminderDateMillis = reminderDateMillis,
+                    dueReminderNote = obj.optString("dueReminderNote", "").trim()
                 )
 
                 val paymentsList = mutableListOf<PaymentEntity>()
@@ -160,7 +200,34 @@ object BackupManager {
                         )
                     }
                 }
-                parsed.add(entry to paymentsList)
+
+                val billItemsList = mutableListOf<BillItemEntity>()
+                val itemsArr = obj.optJSONArray("billItems")
+                if (itemsArr != null) {
+                    for (k in 0 until itemsArr.length()) {
+                        val bObj = itemsArr.getJSONObject(k)
+                        val bName = bObj.optString("itemName", "").trim()
+                        if (bName.isEmpty()) continue
+                        billItemsList.add(
+                            BillItemEntity(
+                                entryId = 0L,
+                                itemName = bName,
+                                purity = bObj.optString("purity", "22K").ifBlank { "22K" },
+                                netWeightGrams = bObj.optDouble("netWeightGrams", 0.0).coerceAtLeast(0.0),
+                                ratePerGram = bObj.optDouble("ratePerGram", 0.0).coerceAtLeast(0.0),
+                                wastagePercent = bObj.optDouble("wastagePercent", 0.0).coerceAtLeast(0.0),
+                                wastageAmount = bObj.optDouble("wastageAmount", 0.0).coerceAtLeast(0.0),
+                                makingType = bObj.optString("makingType", "PERCENTAGE"),
+                                makingValue = bObj.optDouble("makingValue", 0.0).coerceAtLeast(0.0),
+                                makingChargeAmount = bObj.optDouble("makingChargeAmount", 0.0).coerceAtLeast(0.0),
+                                metalPrice = bObj.optDouble("metalPrice", 0.0).coerceAtLeast(0.0),
+                                itemTotal = bObj.optDouble("itemTotal", 0.0).coerceAtLeast(0.0)
+                            )
+                        )
+                    }
+                }
+
+                parsed.add(Triple(entry, paymentsList, billItemsList))
             }
 
             if (parsed.isEmpty()) {
@@ -175,7 +242,6 @@ object BackupManager {
 
     fun exportToCsv(entries: List<KhataEntryWithPayments>): String {
         val sb = StringBuilder()
-        // UTF-8 BOM for clean Excel compatibility with ₹ symbol and Hindi text
         sb.append('\uFEFF')
         sb.appendLine(
             listOf(
@@ -189,11 +255,15 @@ object BackupManager {
                 "Gross Weight (g)",
                 "Net Weight (g)",
                 "Date (DD/MM/YYYY)",
+                "Subtotal (INR)",
+                "Discount (INR)",
+                "GST 3% (INR)",
                 "Total / Principal (INR)",
                 "Monthly Interest (%)",
                 "Total Jama (INR)",
                 "Pending Baaki / Est. Girvi Due (INR)",
                 "Status",
+                "Reminder Date",
                 "Settled Date",
                 "Settled Interest (INR)",
                 "Notes"
@@ -223,11 +293,15 @@ object BackupManager {
                 if (e.grossWeightGrams > 0) e.grossWeightGrams.toString() else "",
                 if (e.netWeightGrams > 0) e.netWeightGrams.toString() else "",
                 IndianFormatters.formatDate(e.dateMillis),
+                if (e.subtotalAmount > 0) e.subtotalAmount.toString() else e.totalAmount.toString(),
+                if (e.discountAmount > 0) e.discountAmount.toString() else "0",
+                if (e.gstAmount > 0) e.gstAmount.toString() else "0",
                 e.totalAmount.toString(),
                 if (e.typeEnum == EntryType.GIRVI) e.monthlyInterestRate.toString() else "",
                 item.totalJama.toString(),
                 pendingAmount.toString(),
                 status,
+                e.dueReminderDateMillis?.let { IndianFormatters.formatDate(it) } ?: "",
                 e.settledDateMillis?.let { IndianFormatters.formatDate(it) } ?: "",
                 if (e.settledInterestAmount > 0) e.settledInterestAmount.toString() else "",
                 e.notes

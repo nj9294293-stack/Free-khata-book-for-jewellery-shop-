@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
@@ -84,18 +85,24 @@ import com.example.data.KhataEntryEntity
 import com.example.data.KhataEntryWithPayments
 import com.example.data.LedgerFilter
 import com.example.data.PaymentEntity
+import com.example.data.ReminderUrgency
 import com.example.ui.components.AddEditEntrySheet
 import com.example.ui.components.BackupToolsSheet
 import com.example.ui.components.CustomerFolderCard
 import com.example.ui.components.CustomerFolderDetailSheet
+import com.example.ui.components.EmptyRemindersState
 import com.example.ui.components.GirviSettleDialog
 import com.example.ui.components.ItemRateCalculatorSheet
 import com.example.ui.components.JamaPaymentDialog
 import com.example.ui.components.LedgerEntryCard
 import com.example.ui.components.ParchiReceiptDialog
+import com.example.ui.components.PaymentReminderCard
+import com.example.ui.components.RemindersOverviewStrip
 import com.example.ui.components.RoyalShopHeader
+import com.example.ui.components.SetReminderDialog
 import com.example.ui.components.TodayRatesDialog
 import com.example.ui.components.TodayRatesStrip
+import com.example.ui.components.UrgentRemindersBanner
 import com.example.ui.theme.ChampagneTint
 import com.example.ui.theme.GoldenOutline
 import com.example.ui.theme.GoldenOutlineStrong
@@ -128,11 +135,12 @@ fun AbhishekJewellersApp(
     var showBackupSheet by remember { mutableStateOf(false) }
     var pendingImportReplaceMode by remember { mutableStateOf(false) }
 
-    // Daily Rates, Item Rate Calculator & Customer Folder states
+    // Daily Rates, Item Rate Calculator, Customer Folder & Reminders states
     var showTodayRatesDialog by remember { mutableStateOf(false) }
     var showRateCalculatorSheet by remember { mutableStateOf(false) }
     var calculatorPrelinkedCustomer by remember { mutableStateOf<CustomerFolder?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
+    var reminderTarget by remember { mutableStateOf<KhataEntryWithPayments?>(null) }
 
     // Keep open Customer Folder reactive when items/payments change inside it
     val activeCustomerFolder = remember(openFolderId, uiState.allFolders) {
@@ -272,6 +280,18 @@ fun AbhishekJewellersApp(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
+                            // Urgent Payment Reminders Notification Banner (Overdue / Due Today)
+                            if (uiState.overdueRemindersCount + uiState.dueTodayRemindersCount > 0 &&
+                                uiState.viewMode != LedgerViewMode.REMINDERS
+                            ) {
+                                UrgentRemindersBanner(
+                                    overdueCount = uiState.overdueRemindersCount,
+                                    dueTodayCount = uiState.dueTodayRemindersCount,
+                                    onOpenRemindersTab = { viewModel.onViewModeSelect(LedgerViewMode.REMINDERS) }
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+
                             // Today's Metal Rates Strip (24K, 22K, 18K, Silver) + Quick Rate Calc
                             TodayRatesStrip(
                                 rates = uiState.dailyRates,
@@ -372,7 +392,8 @@ fun AbhishekJewellersApp(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // View Switcher: Customer Folders vs All Entries
+                            // View Switcher: Folders vs Reminders vs All Entries
+                            val urgentRemindersCount = uiState.overdueRemindersCount + uiState.dueTodayRemindersCount
                             Surface(
                                 shape = RoundedCornerShape(15.dp),
                                 color = WarmSurfaceVariant,
@@ -386,7 +407,7 @@ fun AbhishekJewellersApp(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     ViewModeTab(
-                                        label = "Customer Folders (${uiState.filteredFolders.size})",
+                                        label = "Folders (${uiState.filteredFolders.size})",
                                         icon = Icons.Outlined.FolderOpen,
                                         selected = uiState.viewMode == LedgerViewMode.FOLDERS,
                                         onClick = { viewModel.onViewModeSelect(LedgerViewMode.FOLDERS) },
@@ -395,7 +416,17 @@ fun AbhishekJewellersApp(
                                             .testTag("view_mode_folders")
                                     )
                                     ViewModeTab(
-                                        label = "All Entries (${uiState.filteredEntries.size})",
+                                        label = "Due (${uiState.reminders.size})",
+                                        icon = Icons.Outlined.NotificationsActive,
+                                        selected = uiState.viewMode == LedgerViewMode.REMINDERS,
+                                        alertCount = urgentRemindersCount,
+                                        onClick = { viewModel.onViewModeSelect(LedgerViewMode.REMINDERS) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("view_mode_reminders")
+                                    )
+                                    ViewModeTab(
+                                        label = "Entries (${uiState.filteredEntries.size})",
                                         icon = Icons.Outlined.ReceiptLong,
                                         selected = uiState.viewMode == LedgerViewMode.ENTRIES,
                                         onClick = { viewModel.onViewModeSelect(LedgerViewMode.ENTRIES) },
@@ -408,40 +439,42 @@ fun AbhishekJewellersApp(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // Filter Chips with Live Counts
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterTabChip(
-                                    label = "${stringResource(R.string.filter_all)} (${uiState.stats.totalEntries})",
-                                    selected = uiState.selectedFilter == LedgerFilter.ALL,
-                                    onClick = { viewModel.onFilterSelect(LedgerFilter.ALL) },
-                                    testTag = "filter_chip_all"
-                                )
-                                FilterTabChip(
-                                    label = "${stringResource(R.string.filter_udhaar_baaki)} (${uiState.stats.udhaarBaakiCount})",
-                                    selected = uiState.selectedFilter == LedgerFilter.UDHAAR_BAAKI,
-                                    onClick = { viewModel.onFilterSelect(LedgerFilter.UDHAAR_BAAKI) },
-                                    testTag = "filter_chip_udhaar"
-                                )
-                                FilterTabChip(
-                                    label = "${stringResource(R.string.filter_girvi_active)} (${uiState.stats.activeGirviCount})",
-                                    selected = uiState.selectedFilter == LedgerFilter.GIRVI_ACTIVE,
-                                    onClick = { viewModel.onFilterSelect(LedgerFilter.GIRVI_ACTIVE) },
-                                    testTag = "filter_chip_girvi"
-                                )
-                                FilterTabChip(
-                                    label = "${stringResource(R.string.filter_settled)} (${uiState.stats.settledCount})",
-                                    selected = uiState.selectedFilter == LedgerFilter.SETTLED,
-                                    onClick = { viewModel.onFilterSelect(LedgerFilter.SETTLED) },
-                                    testTag = "filter_chip_settled"
-                                )
-                            }
+                            if (uiState.viewMode != LedgerViewMode.REMINDERS) {
+                                // Filter Chips with Live Counts
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterTabChip(
+                                        label = "${stringResource(R.string.filter_all)} (${uiState.stats.totalEntries})",
+                                        selected = uiState.selectedFilter == LedgerFilter.ALL,
+                                        onClick = { viewModel.onFilterSelect(LedgerFilter.ALL) },
+                                        testTag = "filter_chip_all"
+                                    )
+                                    FilterTabChip(
+                                        label = "${stringResource(R.string.filter_udhaar_baaki)} (${uiState.stats.udhaarBaakiCount})",
+                                        selected = uiState.selectedFilter == LedgerFilter.UDHAAR_BAAKI,
+                                        onClick = { viewModel.onFilterSelect(LedgerFilter.UDHAAR_BAAKI) },
+                                        testTag = "filter_chip_udhaar"
+                                    )
+                                    FilterTabChip(
+                                        label = "${stringResource(R.string.filter_girvi_active)} (${uiState.stats.activeGirviCount})",
+                                        selected = uiState.selectedFilter == LedgerFilter.GIRVI_ACTIVE,
+                                        onClick = { viewModel.onFilterSelect(LedgerFilter.GIRVI_ACTIVE) },
+                                        testTag = "filter_chip_girvi"
+                                    )
+                                    FilterTabChip(
+                                        label = "${stringResource(R.string.filter_settled)} (${uiState.stats.settledCount})",
+                                        selected = uiState.selectedFilter == LedgerFilter.SETTLED,
+                                        onClick = { viewModel.onFilterSelect(LedgerFilter.SETTLED) },
+                                        testTag = "filter_chip_settled"
+                                    )
+                                }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
 
                             // Heritage Register Section Row
                             Row(
@@ -451,10 +484,10 @@ fun AbhishekJewellersApp(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (uiState.viewMode == LedgerViewMode.FOLDERS) {
-                                            "Customer Folders"
-                                        } else {
-                                            "Bahi-Khata Register"
+                                        text = when (uiState.viewMode) {
+                                            LedgerViewMode.FOLDERS -> "Customer Folders"
+                                            LedgerViewMode.REMINDERS -> "Payment Due Reminders"
+                                            LedgerViewMode.ENTRIES -> "Bahi-Khata Register"
                                         },
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = RoyalMaroon
@@ -465,10 +498,10 @@ fun AbhishekJewellersApp(
                                         shape = RoundedCornerShape(99.dp),
                                         border = BorderStroke(0.8.dp, HeritageGold.copy(alpha = 0.5f))
                                     ) {
-                                        val badgeCount = if (uiState.viewMode == LedgerViewMode.FOLDERS) {
-                                            uiState.filteredFolders.size
-                                        } else {
-                                            uiState.filteredEntries.size
+                                        val badgeCount = when (uiState.viewMode) {
+                                            LedgerViewMode.FOLDERS -> uiState.filteredFolders.size
+                                            LedgerViewMode.REMINDERS -> uiState.filteredReminders.size
+                                            LedgerViewMode.ENTRIES -> uiState.filteredEntries.size
                                         }
                                         Text(
                                             text = "$badgeCount",
@@ -563,6 +596,84 @@ fun AbhishekJewellersApp(
                             }
                         }
                     }
+                } else if (uiState.viewMode == LedgerViewMode.REMINDERS) {
+                    item(key = "reminders_overview") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RemindersOverviewStrip(
+                                overdueCount = uiState.overdueRemindersCount,
+                                dueTodayCount = uiState.dueTodayRemindersCount,
+                                upcomingCount = uiState.reminders.count { it.urgency == ReminderUrgency.UPCOMING },
+                                modifier = Modifier
+                                    .widthIn(max = 1080.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    if (uiState.filteredReminders.isEmpty()) {
+                        item(key = "empty_reminders") {
+                            EmptyRemindersState(
+                                hasSearchQuery = uiState.searchQuery.isNotBlank(),
+                                onClearSearch = { viewModel.onSearchQueryChange("") }
+                            )
+                        }
+                    } else if (isWideScreen) {
+                        val remPairs = uiState.filteredReminders.chunked(2)
+                        items(
+                            items = remPairs,
+                            key = { pair -> "rp_" + pair.joinToString("_") { it.entryWithPayments.entry.id.toString() } }
+                        ) { rowRems ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .widthIn(max = 1080.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    rowRems.forEach { reminder ->
+                                        PaymentReminderCard(
+                                            reminder = reminder,
+                                            onOpenCustomerFolder = { openFolderId = reminder.folderId },
+                                            onQuickJama = { jamaTarget = reminder.entryWithPayments },
+                                            onEditReminder = { reminderTarget = reminder.entryWithPayments },
+                                            onCallCustomer = { phone -> dialCustomer(context, phone) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowRems.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = uiState.filteredReminders,
+                            key = { "rem_${it.entryWithPayments.entry.id}" }
+                        ) { reminder ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                PaymentReminderCard(
+                                    reminder = reminder,
+                                    onOpenCustomerFolder = { openFolderId = reminder.folderId },
+                                    onQuickJama = { jamaTarget = reminder.entryWithPayments },
+                                    onEditReminder = { reminderTarget = reminder.entryWithPayments },
+                                    onCallCustomer = { phone -> dialCustomer(context, phone) }
+                                )
+                            }
+                        }
+                    }
                 } else {
                     if (uiState.filteredEntries.isEmpty()) {
                         item(key = "empty_state") {
@@ -606,6 +717,7 @@ fun AbhishekJewellersApp(
                                             onAddPayment = { jamaTarget = entryWithPayments },
                                             onSettleGirvi = { settleGirviTarget = entryWithPayments },
                                             onOpenParchi = { parchiTarget = entryWithPayments },
+                                            onSetReminder = { reminderTarget = entryWithPayments },
                                             onEdit = {
                                                 editingEntry = entryWithPayments.entry
                                                 showAddEntrySheet = true
@@ -641,6 +753,7 @@ fun AbhishekJewellersApp(
                                     onAddPayment = { jamaTarget = entryWithPayments },
                                     onSettleGirvi = { settleGirviTarget = entryWithPayments },
                                     onOpenParchi = { parchiTarget = entryWithPayments },
+                                    onSetReminder = { reminderTarget = entryWithPayments },
                                     onEdit = {
                                         editingEntry = entryWithPayments.entry
                                         showAddEntrySheet = true
@@ -667,7 +780,7 @@ fun AbhishekJewellersApp(
         )
     }
 
-    // Item Rate Calculator Modal (standalone or pre-linked to a Customer Folder)
+    // Item Rate Calculator / Multi-Item Billing Modal
     if (showRateCalculatorSheet) {
         ItemRateCalculatorSheet(
             dailyRates = uiState.dailyRates,
@@ -677,8 +790,8 @@ fun AbhishekJewellersApp(
                 showRateCalculatorSheet = false
                 calculatorPrelinkedCustomer = null
             },
-            onSaveToCustomerFolder = { entry, advanceAmt, advanceMode ->
-                viewModel.saveNewEntry(entry, advanceAmt, advanceMode)
+            onSaveToCustomerFolder = { entry, advanceAmt, advanceMode, billItems ->
+                viewModel.saveNewEntry(entry, advanceAmt, advanceMode, billItems)
                 openFolderId = KhataViewModel.buildFolderId(entry.phone, entry.customerName)
             }
         )
@@ -697,11 +810,23 @@ fun AbhishekJewellersApp(
             onAddPayment = { item -> jamaTarget = item },
             onSettleGirvi = { item -> settleGirviTarget = item },
             onOpenParchi = { item -> parchiTarget = item },
+            onSetReminder = { item -> reminderTarget = item },
             onEditEntry = { entry ->
                 editingEntry = entry
                 showAddEntrySheet = true
             },
             onDeleteEntry = { entry -> deleteEntryTarget = entry }
+        )
+    }
+
+    // Set / Edit Payment Reminder Dialog
+    reminderTarget?.let { target ->
+        SetReminderDialog(
+            item = target,
+            onDismiss = { reminderTarget = null },
+            onSaveReminder = { dateMillis, note ->
+                viewModel.updateEntryReminder(target.entry.id, dateMillis, note)
+            }
         )
     }
 
@@ -856,6 +981,7 @@ private fun ViewModeTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    alertCount: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -870,21 +996,35 @@ private fun ViewModeTab(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 8.dp)
+            modifier = Modifier.padding(horizontal = 6.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (selected) HeritageGoldBright else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
+            if (alertCount > 0) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Surface(
+                    color = UdhaarCrimson,
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Text(
+                        text = "$alertCount",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
     }
 }

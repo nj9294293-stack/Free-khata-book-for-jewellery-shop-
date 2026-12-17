@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.BillItemEntity
 import com.example.data.CustomerFolder
 import com.example.data.DailyMetalRates
 import com.example.data.EntryType
@@ -15,7 +16,10 @@ import com.example.data.KhataRepository
 import com.example.data.LedgerFilter
 import com.example.data.MetalRatesStore
 import com.example.data.PaymentMode
+import com.example.data.PaymentReminderItem
+import com.example.data.ReminderUrgency
 import com.example.util.BackupManager
+import com.example.util.IndianFormatters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,7 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class LedgerViewMode(val label: String) {
-    FOLDERS("Customer Folders"),
+    FOLDERS("Folders"),
+    REMINDERS("Reminders"),
     ENTRIES("All Entries")
 }
 
@@ -48,6 +53,10 @@ data class KhataUiState(
     val filteredEntries: List<KhataEntryWithPayments> = emptyList(),
     val allFolders: List<CustomerFolder> = emptyList(),
     val filteredFolders: List<CustomerFolder> = emptyList(),
+    val reminders: List<PaymentReminderItem> = emptyList(),
+    val filteredReminders: List<PaymentReminderItem> = emptyList(),
+    val overdueRemindersCount: Int = 0,
+    val dueTodayRemindersCount: Int = 0,
     val stats: KhataDashboardStats = KhataDashboardStats(),
     val dailyRates: DailyMetalRates = DailyMetalRates(),
     val viewMode: LedgerViewMode = LedgerViewMode.FOLDERS,
@@ -91,6 +100,10 @@ class KhataViewModel(
         snackbarMessage
     ) { entries, params, message ->
         val allFolders = buildCustomerFolders(entries)
+        val allReminders = buildPaymentReminders(entries)
+        val filteredReminders = filterReminders(allReminders, params.query)
+        val overdueCount = allReminders.count { it.urgency == ReminderUrgency.OVERDUE }
+        val dueTodayCount = allReminders.count { it.urgency == ReminderUrgency.DUE_TODAY }
         val stats = computeStats(entries, allFolders.size)
         val filteredEntries = filterEntries(entries, params.query, params.filter)
         val filteredFolders = filterFolders(allFolders, params.query, params.filter)
@@ -99,6 +112,10 @@ class KhataViewModel(
             filteredEntries = filteredEntries,
             allFolders = allFolders,
             filteredFolders = filteredFolders,
+            reminders = allReminders,
+            filteredReminders = filteredReminders,
+            overdueRemindersCount = overdueCount,
+            dueTodayRemindersCount = dueTodayCount,
             stats = stats,
             dailyRates = params.rates,
             viewMode = params.viewMode,
@@ -148,13 +165,29 @@ class KhataViewModel(
     fun saveNewEntry(
         entry: KhataEntryEntity,
         advanceAmount: Double,
-        advanceMode: PaymentMode
+        advanceMode: PaymentMode,
+        billItems: List<BillItemEntity> = emptyList()
     ) {
         viewModelScope.launch {
-            val newId = repository.addEntry(entry, advanceAmount, advanceMode)
+            val newId = repository.addEntry(entry, advanceAmount, advanceMode, billItems)
             expandedEntryIds.update { it + newId }
             val label = if (entry.typeEnum == EntryType.GIRVI) "Girvi Khata" else "Customer Folder"
             snackbarMessage.value = "$label mein entry save ho gayi (${entry.customerName})"
+        }
+    }
+
+    fun updateEntryReminder(
+        entryId: Long,
+        reminderDateMillis: Long?,
+        reminderNote: String
+    ) {
+        viewModelScope.launch {
+            repository.updateReminder(entryId, reminderDateMillis, reminderNote)
+            snackbarMessage.value = if (reminderDateMillis != null) {
+                "Payment reminder set: ${IndianFormatters.formatDate(reminderDateMillis)}"
+            } else {
+                "Payment reminder hata diya gaya."
+            }
         }
     }
 
@@ -355,7 +388,10 @@ class KhataViewModel(
                 (qDigits.isNotEmpty() && phoneDigits.contains(qDigits)) ||
                 e.itemName.lowercase().contains(q) ||
                 e.address.lowercase().contains(q) ||
-                e.purity.lowercase().contains(q)
+                e.purity.lowercase().contains(q) ||
+                item.billItems.any {
+                    it.itemName.lowercase().contains(q) || it.purity.lowercase().contains(q)
+                }
         }
     }
 
@@ -385,7 +421,28 @@ class KhataViewModel(
                 folder.phone.lowercase().contains(q) ||
                 (qDigits.isNotEmpty() && phoneDigits.contains(qDigits)) ||
                 folder.address.lowercase().contains(q) ||
-                folder.entries.any { it.entry.itemName.lowercase().contains(q) }
+                folder.entries.any { entryItem ->
+                    entryItem.entry.itemName.lowercase().contains(q) ||
+                        entryItem.billItems.any { it.itemName.lowercase().contains(q) }
+                }
+        }
+    }
+
+    private fun filterReminders(
+        reminders: List<PaymentReminderItem>,
+        query: String
+    ): List<PaymentReminderItem> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return reminders
+        val qDigits = q.filter { it.isDigit() }
+        return reminders.filter { rem ->
+            val e = rem.entryWithPayments.entry
+            val phoneDigits = e.phone.filter { it.isDigit() }
+            e.customerName.lowercase().contains(q) ||
+                e.phone.lowercase().contains(q) ||
+                (qDigits.isNotEmpty() && phoneDigits.contains(qDigits)) ||
+                e.itemName.lowercase().contains(q) ||
+                rem.note.lowercase().contains(q)
         }
     }
 
@@ -405,6 +462,32 @@ class KhataViewModel(
                 digits.isNotEmpty() -> "ph_$digits"
                 else -> "nm_${fallbackName.trim().lowercase()}"
             }
+        }
+
+        fun buildPaymentReminders(entries: List<KhataEntryWithPayments>): List<PaymentReminderItem> {
+            return entries.mapNotNull { item ->
+                val dueDate = item.entry.dueReminderDateMillis ?: return@mapNotNull null
+                val pending = item.pendingDueAmount
+                if (item.isEffectivelySettled || pending <= 0.005) return@mapNotNull null
+                val diff = IndianFormatters.daysDiffFromToday(dueDate)
+                val urgency = when {
+                    diff < 0 -> ReminderUrgency.OVERDUE
+                    diff == 0 -> ReminderUrgency.DUE_TODAY
+                    else -> ReminderUrgency.UPCOMING
+                }
+                PaymentReminderItem(
+                    entryWithPayments = item,
+                    folderId = buildFolderId(item.entry.phone, item.entry.customerName),
+                    dueDateMillis = dueDate,
+                    dueAmount = pending,
+                    urgency = urgency,
+                    daysDiffFromToday = diff,
+                    note = item.entry.dueReminderNote
+                )
+            }.sortedWith(
+                compareBy<PaymentReminderItem> { it.urgency.ordinal }
+                    .thenBy { it.dueDateMillis }
+            )
         }
 
         fun buildCustomerFolders(entries: List<KhataEntryWithPayments>): List<CustomerFolder> {

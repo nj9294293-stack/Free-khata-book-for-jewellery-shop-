@@ -44,13 +44,16 @@ class KhataRepository(
     suspend fun addEntry(
         entry: KhataEntryEntity,
         initialAdvanceAmount: Double,
-        initialPaymentMode: PaymentMode
+        initialPaymentMode: PaymentMode,
+        billItems: List<BillItemEntity> = emptyList()
     ): Long {
         val isUdhaarFullyPaid = entry.typeEnum == EntryType.UDHAAR &&
             initialAdvanceAmount >= entry.totalAmount - 0.005
         val entryToSave = entry.copy(
             isSettled = isUdhaarFullyPaid,
-            settledDateMillis = if (isUdhaarFullyPaid) entry.dateMillis else null
+            settledDateMillis = if (isUdhaarFullyPaid) entry.dateMillis else null,
+            dueReminderDateMillis = if (isUdhaarFullyPaid) null else entry.dueReminderDateMillis,
+            dueReminderNote = if (isUdhaarFullyPaid) "" else entry.dueReminderNote
         )
         val initialPayments = if (initialAdvanceAmount > 0.005) {
             listOf(
@@ -65,7 +68,7 @@ class KhataRepository(
         } else {
             emptyList()
         }
-        return dao.insertEntryWithPayments(entryToSave, initialPayments)
+        return dao.insertEntryWithPaymentsAndItems(entryToSave, initialPayments, billItems)
     }
 
     suspend fun updateEntry(updatedEntry: KhataEntryEntity) {
@@ -84,9 +87,14 @@ class KhataRepository(
             updatedEntry.copy(
                 isSettled = settled,
                 settledDateMillis = settledDate,
+                dueReminderDateMillis = if (settled) null else updatedEntry.dueReminderDateMillis,
                 isSample = false
             )
         )
+    }
+
+    suspend fun updateReminder(entryId: Long, reminderDateMillis: Long?, reminderNote: String) {
+        dao.updateReminder(entryId, reminderDateMillis, reminderNote.trim())
     }
 
     suspend fun deleteEntry(entryId: Long) {
@@ -117,7 +125,8 @@ class KhataRepository(
                 dao.updateEntry(
                     item.entry.copy(
                         isSettled = settled,
-                        settledDateMillis = if (settled) dateMillis else null
+                        settledDateMillis = if (settled) dateMillis else null,
+                        dueReminderDateMillis = if (settled) null else item.entry.dueReminderDateMillis
                     )
                 )
             }
@@ -165,7 +174,8 @@ class KhataRepository(
             item.entry.copy(
                 isSettled = true,
                 settledDateMillis = settlementDateMillis,
-                settledInterestAmount = finalInterestAmount
+                settledInterestAmount = finalInterestAmount,
+                dueReminderDateMillis = null
             )
         )
     }
@@ -173,7 +183,7 @@ class KhataRepository(
     suspend fun getAllSnapshot(): List<KhataEntryWithPayments> = dao.getAllEntriesWithPaymentsOnce()
 
     suspend fun importRecords(
-        records: List<Pair<KhataEntryEntity, List<PaymentEntity>>>,
+        records: List<Triple<KhataEntryEntity, List<PaymentEntity>, List<BillItemEntity>>>,
         replaceExisting: Boolean
     ) {
         dao.importEntriesWithPayments(records, replaceExisting)

@@ -50,28 +50,41 @@ interface KhataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayments(payments: List<PaymentEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBillItems(items: List<BillItemEntity>)
+
     @Query("DELETE FROM payments WHERE id = :paymentId")
     suspend fun deletePaymentById(paymentId: Long)
 
+    @Query("UPDATE khata_entries SET dueReminderDateMillis = :reminderDateMillis, dueReminderNote = :reminderNote WHERE id = :entryId")
+    suspend fun updateReminder(entryId: Long, reminderDateMillis: Long?, reminderNote: String)
+
     @Transaction
-    suspend fun insertEntryWithPayments(entry: KhataEntryEntity, payments: List<PaymentEntity>): Long {
+    suspend fun insertEntryWithPaymentsAndItems(
+        entry: KhataEntryEntity,
+        payments: List<PaymentEntity>,
+        billItems: List<BillItemEntity> = emptyList()
+    ): Long {
         val newEntryId = insertEntry(entry.copy(id = 0L))
         if (payments.isNotEmpty()) {
             insertPayments(payments.map { it.copy(id = 0L, entryId = newEntryId) })
+        }
+        if (billItems.isNotEmpty()) {
+            insertBillItems(billItems.map { it.copy(id = 0L, entryId = newEntryId) })
         }
         return newEntryId
     }
 
     @Transaction
     suspend fun importEntriesWithPayments(
-        items: List<Pair<KhataEntryEntity, List<PaymentEntity>>>,
+        items: List<Triple<KhataEntryEntity, List<PaymentEntity>, List<BillItemEntity>>>,
         replaceExisting: Boolean
     ) {
         if (replaceExisting) {
             deleteAllEntries()
         }
-        items.forEach { (entry, payments) ->
-            insertEntryWithPayments(entry, payments)
+        items.forEach { (entry, payments, billItems) ->
+            insertEntryWithPaymentsAndItems(entry, payments, billItems)
         }
     }
 }

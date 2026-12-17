@@ -4,7 +4,7 @@ import com.example.util.IndianFormatters
 
 object SampleDataSeeder {
 
-    fun buildSampleRecords(): List<Pair<KhataEntryEntity, List<PaymentEntity>>> {
+    fun buildSampleRecords(): List<Triple<KhataEntryEntity, List<PaymentEntity>, List<BillItemEntity>>> {
         val now = System.currentTimeMillis()
 
         val entry1 = KhataEntryEntity(
@@ -12,7 +12,7 @@ object SampleDataSeeder {
             customerName = "Rajeshwar Prasad Verma",
             phone = "9839124567",
             address = "Sarafa Bazar, Chowk Road",
-            itemName = "22K Gold Bridal Haar & Jhumka Set",
+            itemName = "22K Gold Bridal Haar & Jhumka Set (2 Items)",
             purity = "22K",
             grossWeightGrams = 24.5,
             netWeightGrams = 24.5,
@@ -24,8 +24,14 @@ object SampleDataSeeder {
             isSample = true,
             createdAtMillis = now - 6000L,
             ratePerGram = 7150.0,
-            makingChargeAmount = 9825.0,
-            rateCalculationSummary = "22K @ ₹7,150/g • Making ₹9,825"
+            makingChargeAmount = 12825.0,
+            subtotalAmount = 188000.0,
+            discountType = DiscountType.FLAT.name,
+            discountValue = 3000.0,
+            discountAmount = 3000.0,
+            dueReminderDateMillis = IndianFormatters.daysAgoMillis(2), // Overdue sample reminder
+            dueReminderNote = "Shaadi ke baad baaki ₹75,000 dene ka vaada",
+            rateCalculationSummary = "2 Items • Discount ₹3,000 • Kaccha Bill"
         )
         val payments1 = listOf(
             PaymentEntity(
@@ -41,6 +47,36 @@ object SampleDataSeeder {
                 dateMillis = IndianFormatters.daysAgoMillis(11),
                 mode = PaymentMode.UPI.label,
                 note = "Doosri Kist (PhonePe)"
+            )
+        )
+        val items1 = listOf(
+            BillItemEntity(
+                entryId = 0L,
+                itemName = "22K Bridal Haar",
+                purity = "22K",
+                netWeightGrams = 18.5,
+                ratePerGram = 7150.0,
+                wastagePercent = 0.0,
+                wastageAmount = 0.0,
+                makingType = "PERCENTAGE",
+                makingValue = 7.0,
+                makingChargeAmount = 9260.0,
+                metalPrice = 132275.0,
+                itemTotal = 141535.0
+            ),
+            BillItemEntity(
+                entryId = 0L,
+                itemName = "22K Gold Jhumka Pair",
+                purity = "22K",
+                netWeightGrams = 6.0,
+                ratePerGram = 7150.0,
+                wastagePercent = 0.0,
+                wastageAmount = 0.0,
+                makingType = "PERCENTAGE",
+                makingValue = 8.3,
+                makingChargeAmount = 3565.0,
+                metalPrice = 42900.0,
+                itemTotal = 46465.0
             )
         )
 
@@ -81,6 +117,9 @@ object SampleDataSeeder {
             createdAtMillis = now - 4000L,
             ratePerGram = 96.0,
             makingChargeAmount = 3460.0,
+            subtotalAmount = 14500.0,
+            dueReminderDateMillis = IndianFormatters.todayMillis(), // Due Today sample reminder
+            dueReminderNote = "Aaj sham 5 baje aane wale hain",
             rateCalculationSummary = "Silver @ ₹96/g • Making ₹3,460"
         )
         val payments3 = listOf(
@@ -186,12 +225,12 @@ object SampleDataSeeder {
         )
 
         return listOf(
-            entry1 to payments1,
-            entry2 to emptyList(),
-            entry3 to payments3,
-            entry4 to payments4,
-            entry5 to payments5,
-            entry6 to payments6
+            Triple(entry1, payments1, items1),
+            Triple(entry2, emptyList(), emptyList()),
+            Triple(entry3, payments3, emptyList()),
+            Triple(entry4, payments4, emptyList()),
+            Triple(entry5, payments5, emptyList()),
+            Triple(entry6, payments6, emptyList())
         )
     }
 }

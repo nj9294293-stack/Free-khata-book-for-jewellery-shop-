@@ -97,6 +97,28 @@ object IndianFormatters {
         return cal.timeInMillis
     }
 
+    /**
+     * Returns epoch millis offset by `daysAhead` in the future.
+     */
+    fun daysAheadMillis(daysAhead: Int): Long {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 12)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        cal.add(Calendar.DAY_OF_YEAR, daysAhead)
+        return cal.timeInMillis
+    }
+
+    /**
+     * Positive = future days ahead, 0 = due today, Negative = overdue days.
+     */
+    fun daysDiffFromToday(targetMillis: Long): Int {
+        val today = startOfDay(todayMillis())
+        val target = startOfDay(targetMillis)
+        return ((target - today) / MILLIS_PER_DAY).toInt()
+    }
+
     fun formatWeight(grams: Double): String {
         if (grams <= 0.0) return "—"
         val rounded = (grams * 1000.0).roundToLong() / 1000.0

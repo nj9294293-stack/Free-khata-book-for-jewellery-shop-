@@ -32,8 +32,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -246,17 +248,32 @@ fun CustomerFolderCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (folder.activeGirviCount > 0) {
-                        Surface(
-                            color = GirviAmberBg,
-                            shape = RoundedCornerShape(99.dp)
-                        ) {
-                            Text(
-                                text = "${folder.activeGirviCount} Girvi (${IndianFormatters.formatRupees(folder.activeGirviPrincipal)})",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GirviAmber,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (folder.activeRemindersCount > 0) {
+                            Surface(
+                                color = UdhaarCrimsonBg,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = "${folder.activeRemindersCount} Reminder${if (folder.activeRemindersCount > 1) "s" else ""}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = UdhaarCrimson,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (folder.activeGirviCount > 0) {
+                            Surface(
+                                color = GirviAmberBg,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text(
+                                    text = "${folder.activeGirviCount} Girvi (${IndianFormatters.formatRupees(folder.activeGirviPrincipal)})",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = GirviAmber,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -303,6 +320,7 @@ fun CustomerFolderDetailSheet(
     onAddPayment: (KhataEntryWithPayments) -> Unit,
     onSettleGirvi: (KhataEntryWithPayments) -> Unit,
     onOpenParchi: (KhataEntryWithPayments) -> Unit,
+    onSetReminder: (KhataEntryWithPayments) -> Unit,
     onEditEntry: (KhataEntryEntity) -> Unit,
     onDeleteEntry: (KhataEntryEntity) -> Unit
 ) {
@@ -517,6 +535,7 @@ fun CustomerFolderDetailSheet(
                         onAddPayment = { onAddPayment(item) },
                         onSettleGirvi = { onSettleGirvi(item) },
                         onOpenParchi = { onOpenParchi(item) },
+                        onSetReminder = { onSetReminder(item) },
                         onEdit = { onEditEntry(item.entry) },
                         onDelete = { onDeleteEntry(item.entry) }
                     )
@@ -572,6 +591,7 @@ private fun FolderChronologicalItemCard(
     onAddPayment: () -> Unit,
     onSettleGirvi: () -> Unit,
     onOpenParchi: () -> Unit,
+    onSetReminder: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -637,7 +657,56 @@ private fun FolderChronologicalItemCard(
                 }
             }
 
-            // Purity, Net Weight, and Rate Used on that Date
+            // Multi-item breakdown when bill has structured BillItemEntity rows
+            if (item.billItems.isNotEmpty()) {
+                Surface(
+                    color = WarmSurfaceVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.7.dp, GoldenOutline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "Bill Items (${item.billItems.size})",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = RoyalMaroon
+                        )
+                        item.billItems.forEachIndexed { idx, line ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${idx + 1}. ${line.itemName} (${line.purity})",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    val rateLabel = if (line.ratePerGram > 0) " @ ${IndianFormatters.formatRupees(line.ratePerGram)}/g" else ""
+                                    Text(
+                                        text = "${IndianFormatters.formatWeight(line.netWeightGrams)}$rateLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = IndianFormatters.formatRupees(line.itemTotal),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = RoyalMaroon
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Purity, Net Weight, Rate, Discount, and GST Status Chips
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -667,7 +736,7 @@ private fun FolderChronologicalItemCard(
                         )
                     }
                 }
-                if (e.ratePerGram > 0) {
+                if (e.ratePerGram > 0 && item.billItems.size <= 1) {
                     Surface(
                         color = RoyalMaroonContainer,
                         shape = RoundedCornerShape(7.dp)
@@ -680,6 +749,32 @@ private fun FolderChronologicalItemCard(
                         )
                     }
                 }
+                if (e.discountAmount > 0) {
+                    Surface(
+                        color = JamaEmeraldBg,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = "Discount: -${IndianFormatters.formatRupees(e.discountAmount)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = JamaEmerald,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (e.subtotalAmount > 0 || item.billItems.isNotEmpty() || e.gstIncluded) {
+                    Surface(
+                        color = if (e.gstIncluded) HeritageGoldContainer else WarmSurfaceVariant,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = if (e.gstIncluded) "3% GST (Pakka)" else "Kaccha (No GST)",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (e.gstIncluded) OnHeritageGoldContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
 
             if (e.rateCalculationSummary.isNotBlank()) {
@@ -688,6 +783,56 @@ private fun FolderChronologicalItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Active Payment Reminder Pill inside Folder
+            if (!isSettled && e.dueReminderDateMillis != null) {
+                val diff = IndianFormatters.daysDiffFromToday(e.dueReminderDateMillis)
+                val (remBg, remFg, remTag) = when {
+                    diff < 0 -> Triple(UdhaarCrimsonBg, UdhaarCrimson, "Overdue")
+                    diff == 0 -> Triple(GirviAmberBg, GirviAmber, "Due Today")
+                    else -> Triple(HeritageGoldContainer, OnHeritageGoldContainer, "Reminder")
+                }
+                Surface(
+                    color = remBg,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(0.8.dp, remFg.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                imageVector = Icons.Outlined.Schedule,
+                                contentDescription = null,
+                                tint = remFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(
+                                    text = "$remTag: ${IndianFormatters.formatDate(e.dueReminderDateMillis)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = remFg
+                                )
+                                if (e.dueReminderNote.isNotBlank()) {
+                                    Text(
+                                        text = e.dueReminderNote,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Final Price, Paid Amount, Remaining Balance
@@ -752,6 +897,25 @@ private fun FolderChronologicalItemCard(
                             Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Chhudayein", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if (remaining > 0.005) {
+                        OutlinedButton(
+                            onClick = onSetReminder,
+                            border = BorderStroke(1.dp, GirviAmber),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(40.dp)
+                                .testTag("folder_set_reminder_${e.id}")
+                        ) {
+                            Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = GirviAmber, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (e.dueReminderDateMillis != null) "Edit Reminder" else "Set Reminder",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = RoyalMaroon
+                            )
                         }
                     }
                 }
