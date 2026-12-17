@@ -312,6 +312,13 @@ fun LedgerEntryCard(
                                 bg = WarmSurfaceVariant,
                                 fg = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (entry.ratePerGram > 0) {
+                                MetaChip(
+                                    text = "${IndianFormatters.formatRupees(entry.ratePerGram)}/g",
+                                    bg = RoyalMaroonContainer,
+                                    fg = RoyalMaroon
+                                )
+                            }
                             if (isGirvi && entry.monthlyInterestRate > 0) {
                                 MetaChip(
                                     text = "${entry.monthlyInterestRate}% / mo",
@@ -319,6 +326,16 @@ fun LedgerEntryCard(
                                     fg = RoyalMaroon
                                 )
                             }
+                        }
+                        if (entry.rateCalculationSummary.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text(
+                                text = entry.rateCalculationSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (isExpanded) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

@@ -60,7 +60,13 @@ data class KhataEntryEntity(
     val settledDateMillis: Long? = null,
     val settledInterestAmount: Double = 0.0,
     val isSample: Boolean = false,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val ratePerGram: Double = 0.0,
+    val makingChargeAmount: Double = 0.0,
+    val wastageAmount: Double = 0.0,
+    val gstAmount: Double = 0.0,
+    val gstIncluded: Boolean = false,
+    val rateCalculationSummary: String = ""
 ) {
     val typeEnum: EntryType get() = EntryType.fromString(entryType)
 }
@@ -128,4 +134,25 @@ data class KhataEntryWithPayments(
             EntryType.UDHAAR -> entry.isSettled || udhaarBaaki <= 0.005
             EntryType.GIRVI -> entry.isSettled
         }
+}
+
+/**
+ * Unique customer folder grouped strictly by normalized Mobile Number (last 10 digits)
+ * so customers sharing the same name never mix.
+ */
+data class CustomerFolder(
+    val folderId: String,
+    val customerName: String,
+    val phone: String,
+    val address: String,
+    val entries: List<KhataEntryWithPayments>,
+    val totalPurchased: Double,
+    val totalPaid: Double,
+    val totalPendingDue: Double,
+    val activeGirviCount: Int,
+    val activeGirviPrincipal: Double,
+    val lastActivityMillis: Long
+) {
+    val chronologicalEntries: List<KhataEntryWithPayments>
+        get() = entries.sortedWith(compareByDescending<KhataEntryWithPayments> { it.entry.dateMillis }.thenByDescending { it.entry.id })
 }

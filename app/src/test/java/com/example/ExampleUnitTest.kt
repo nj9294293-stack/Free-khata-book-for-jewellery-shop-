@@ -5,6 +5,10 @@ import com.example.data.KhataEntryEntity
 import com.example.data.KhataEntryWithPayments
 import com.example.data.PaymentEntity
 import com.example.data.PaymentMode
+import com.example.ui.KhataViewModel
+import com.example.ui.components.FlatMakingUnit
+import com.example.ui.components.MakingChargeType
+import com.example.ui.components.calculateItemPrice
 import com.example.util.BackupManager
 import com.example.util.IndianFormatters
 import org.junit.Assert.assertEquals
@@ -36,6 +40,68 @@ class ExampleUnitTest {
         assertEquals(2, calc.fullMonths)
         assertEquals(0, calc.remainingDays)
         assertEquals(4000.0, calc.calculatedInterest, 0.01)
+    }
+
+    @Test
+    fun itemRateCalculator_percentageMakingWastageAndGst_computesExactTotals() {
+        // 10g * 7500 = 75,000; 2% wastage = 1,500; 10% making = 7,500; subtotal = 84,000; 3% GST = 2,520; total = 86,520
+        val calc = calculateItemPrice(
+            netWeightGrams = 10.0,
+            ratePerGram = 7500.0,
+            wastagePercent = 2.0,
+            makingType = MakingChargeType.PERCENTAGE,
+            flatUnit = FlatMakingUnit.PER_GRAM,
+            makingValue = 10.0,
+            includeGst = true
+        )
+        assertEquals(75000.0, calc.metalPrice, 0.01)
+        assertEquals(1500.0, calc.wastageCharge, 0.01)
+        assertEquals(7500.0, calc.makingCharge, 0.01)
+        assertEquals(84000.0, calc.subtotal, 0.01)
+        assertEquals(2520.0, calc.gstAmount, 0.01)
+        assertEquals(86520.0, calc.finalTotal, 0.01)
+    }
+
+    @Test
+    fun customerFolders_groupByMobileNumber_keepsSameNamesSeparate() {
+        val e1 = KhataEntryWithPayments(
+            entry = KhataEntryEntity(
+                id = 1L,
+                customerName = "Rajesh Verma",
+                phone = "9839124567",
+                itemName = "Gold Ring",
+                totalAmount = 50000.0
+            ),
+            payments = listOf(PaymentEntity(id = 1L, entryId = 1L, amount = 20000.0))
+        )
+        val e2 = KhataEntryWithPayments(
+            entry = KhataEntryEntity(
+                id = 2L,
+                customerName = "Rajesh Verma",
+                phone = "+91 9839124567",
+                itemName = "Gold Chain",
+                totalAmount = 30000.0
+            ),
+            payments = emptyList()
+        )
+        val e3 = KhataEntryWithPayments(
+            entry = KhataEntryEntity(
+                id = 3L,
+                customerName = "Rajesh Verma",
+                phone = "9451001122",
+                itemName = "Silver Payal",
+                totalAmount = 10000.0
+            ),
+            payments = emptyList()
+        )
+
+        val folders = KhataViewModel.buildCustomerFolders(listOf(e1, e2, e3))
+        assertEquals(2, folders.size)
+        val first = folders.first { it.phone.endsWith("4567") }
+        assertEquals(2, first.entries.size)
+        assertEquals(80000.0, first.totalPurchased, 0.01)
+        assertEquals(20000.0, first.totalPaid, 0.01)
+        assertEquals(60000.0, first.totalPendingDue, 0.01)
     }
 
     @Test

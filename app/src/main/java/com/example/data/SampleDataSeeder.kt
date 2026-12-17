@@ -22,7 +22,10 @@ object SampleDataSeeder {
             notes = "Beti ki shaadi ke liye liya, baaki mahine ke ant mein denge",
             isSettled = false,
             isSample = true,
-            createdAtMillis = now - 6000L
+            createdAtMillis = now - 6000L,
+            ratePerGram = 7150.0,
+            makingChargeAmount = 9825.0,
+            rateCalculationSummary = "22K @ ₹7,150/g • Making ₹9,825"
         )
         val payments1 = listOf(
             PaymentEntity(
@@ -75,7 +78,10 @@ object SampleDataSeeder {
             notes = "Hallmark silver, balance agle hafte jama karenge",
             isSettled = false,
             isSample = true,
-            createdAtMillis = now - 4000L
+            createdAtMillis = now - 4000L,
+            ratePerGram = 96.0,
+            makingChargeAmount = 3460.0,
+            rateCalculationSummary = "Silver @ ₹96/g • Making ₹3,460"
         )
         val payments3 = listOf(
             PaymentEntity(

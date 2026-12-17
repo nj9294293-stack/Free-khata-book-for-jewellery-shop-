@@ -46,6 +46,12 @@ object BackupManager {
                 put("settledInterestAmount", e.settledInterestAmount)
                 put("isSample", e.isSample)
                 put("createdAtMillis", e.createdAtMillis)
+                put("ratePerGram", e.ratePerGram)
+                put("makingChargeAmount", e.makingChargeAmount)
+                put("wastageAmount", e.wastageAmount)
+                put("gstAmount", e.gstAmount)
+                put("gstIncluded", e.gstIncluded)
+                put("rateCalculationSummary", e.rateCalculationSummary)
 
                 val payArr = JSONArray()
                 item.payments.forEach { p ->
@@ -123,7 +129,13 @@ object BackupManager {
                     settledDateMillis = settledDateMillis,
                     settledInterestAmount = obj.optDouble("settledInterestAmount", 0.0).coerceAtLeast(0.0),
                     isSample = obj.optBoolean("isSample", false),
-                    createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis())
+                    createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
+                    ratePerGram = obj.optDouble("ratePerGram", 0.0).coerceAtLeast(0.0),
+                    makingChargeAmount = obj.optDouble("makingChargeAmount", 0.0).coerceAtLeast(0.0),
+                    wastageAmount = obj.optDouble("wastageAmount", 0.0).coerceAtLeast(0.0),
+                    gstAmount = obj.optDouble("gstAmount", 0.0).coerceAtLeast(0.0),
+                    gstIncluded = obj.optBoolean("gstIncluded", false),
+                    rateCalculationSummary = obj.optString("rateCalculationSummary", "").trim()
                 )
 
                 val paymentsList = mutableListOf<PaymentEntity>()

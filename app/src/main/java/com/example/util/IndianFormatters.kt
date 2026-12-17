@@ -99,11 +99,11 @@ object IndianFormatters {
 
     fun formatWeight(grams: Double): String {
         if (grams <= 0.0) return "—"
-        val rounded = (grams * 100.0).roundToLong() / 100.0
+        val rounded = (grams * 1000.0).roundToLong() / 1000.0
         return if (rounded % 1.0 == 0.0) {
             "${rounded.toLong()}g"
         } else {
-            String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.') + "g"
+            String.format(Locale.US, "%.3f", rounded).trimEnd('0').trimEnd('.') + "g"
         }
     }
 

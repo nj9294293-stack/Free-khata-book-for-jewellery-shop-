@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -63,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -73,22 +79,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.CustomerFolder
 import com.example.data.KhataEntryEntity
 import com.example.data.KhataEntryWithPayments
 import com.example.data.LedgerFilter
 import com.example.data.PaymentEntity
 import com.example.ui.components.AddEditEntrySheet
 import com.example.ui.components.BackupToolsSheet
+import com.example.ui.components.CustomerFolderCard
+import com.example.ui.components.CustomerFolderDetailSheet
 import com.example.ui.components.GirviSettleDialog
+import com.example.ui.components.ItemRateCalculatorSheet
 import com.example.ui.components.JamaPaymentDialog
 import com.example.ui.components.LedgerEntryCard
 import com.example.ui.components.ParchiReceiptDialog
 import com.example.ui.components.RoyalShopHeader
+import com.example.ui.components.TodayRatesDialog
+import com.example.ui.components.TodayRatesStrip
+import com.example.ui.theme.ChampagneTint
 import com.example.ui.theme.GoldenOutline
+import com.example.ui.theme.GoldenOutlineStrong
 import com.example.ui.theme.HeritageGold
 import com.example.ui.theme.HeritageGoldBright
+import com.example.ui.theme.HeritageGoldContainer
+import com.example.ui.theme.OnHeritageGoldContainer
 import com.example.ui.theme.RoyalMaroon
 import com.example.ui.theme.UdhaarCrimson
+import com.example.ui.theme.WarmSurfaceVariant
 import com.example.util.IndianFormatters
 import com.example.util.ReceiptHelper
 
@@ -111,6 +128,17 @@ fun AbhishekJewellersApp(
     var showBackupSheet by remember { mutableStateOf(false) }
     var pendingImportReplaceMode by remember { mutableStateOf(false) }
 
+    // Daily Rates, Item Rate Calculator & Customer Folder states
+    var showTodayRatesDialog by remember { mutableStateOf(false) }
+    var showRateCalculatorSheet by remember { mutableStateOf(false) }
+    var calculatorPrelinkedCustomer by remember { mutableStateOf<CustomerFolder?>(null) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+
+    // Keep open Customer Folder reactive when items/payments change inside it
+    val activeCustomerFolder = remember(openFolderId, uiState.allFolders) {
+        openFolderId?.let { id -> uiState.allFolders.firstOrNull { it.folderId == id } }
+    }
+
     // SAF Launchers (Zero-permission Google Play compliant storage)
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -130,7 +158,6 @@ fun AbhishekJewellersApp(
         uri?.let { viewModel.importJsonFromUri(context, it, replaceExisting = pendingImportReplaceMode) }
     }
 
-    // Observe transient feedback messages
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -149,33 +176,64 @@ fun AbhishekJewellersApp(
             )
         },
         floatingActionButton = {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.25.dp, HeritageGoldBright),
-                shadowElevation = 8.dp,
-                color = Color.Transparent,
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.navigationBarsPadding()
             ) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingEntry = null
-                        showAddEntrySheet = true
-                    },
-                    containerColor = RoyalMaroon,
-                    contentColor = Color.White,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.testTag("add_new_entry_fab")
+                // Quick Rate Calculator mini FAB
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, HeritageGold),
+                    shadowElevation = 5.dp,
+                    color = Color.Transparent
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
-                        tint = HeritageGoldBright
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.action_new_entry),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                    )
+                    SmallFloatingActionButton(
+                        onClick = {
+                            calculatorPrelinkedCustomer = null
+                            showRateCalculatorSheet = true
+                        },
+                        containerColor = ChampagneTint,
+                        contentColor = RoyalMaroon,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("fab_rate_calculator")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Calculate,
+                            contentDescription = "Open Item Rate Calculator",
+                            tint = RoyalMaroon
+                        )
+                    }
+                }
+
+                // Primary Naya Khata FAB
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.25.dp, HeritageGoldBright),
+                    shadowElevation = 8.dp,
+                    color = Color.Transparent
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingEntry = null
+                            showAddEntrySheet = true
+                        },
+                        containerColor = RoyalMaroon,
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.testTag("add_new_entry_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            tint = HeritageGoldBright
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_new_entry),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
                 }
             }
         }
@@ -189,7 +247,7 @@ fun AbhishekJewellersApp(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 108.dp)
+                contentPadding = PaddingValues(bottom = 148.dp)
             ) {
                 // Royal Brand Banner + Overlapping Floating Treasury Dashboard
                 item(key = "header") {
@@ -202,8 +260,8 @@ fun AbhishekJewellersApp(
                     )
                 }
 
-                // Elevated Search Bar + Filter Pills + Heritage Register Heading
-                item(key = "search_and_filters") {
+                // Today's Rates Bar + Quick Search + View Switcher + Filter Pills
+                item(key = "rates_search_and_filters") {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
@@ -214,6 +272,19 @@ fun AbhishekJewellersApp(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
+                            // Today's Metal Rates Strip (24K, 22K, 18K, Silver) + Quick Rate Calc
+                            TodayRatesStrip(
+                                rates = uiState.dailyRates,
+                                onEditRatesClick = { showTodayRatesDialog = true },
+                                onOpenCalculatorClick = {
+                                    calculatorPrelinkedCustomer = null
+                                    showRateCalculatorSheet = true
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Quick Search Bar (Name, Mobile, Last 4 Digits, Item)
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surface,
@@ -225,7 +296,7 @@ fun AbhishekJewellersApp(
                                     onValueChange = viewModel::onSearchQueryChange,
                                     placeholder = {
                                         Text(
-                                            text = stringResource(R.string.search_placeholder),
+                                            text = "Search customer by Name or Mobile (last 4 digits)...",
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                     },
@@ -258,6 +329,81 @@ fun AbhishekJewellersApp(
                                         .fillMaxWidth()
                                         .testTag("ledger_search_input")
                                 )
+                            }
+
+                            // 1-tap Returning Customer Folder Jump Pills when typing in Quick Search
+                            if (uiState.searchQuery.isNotBlank() && uiState.filteredFolders.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    uiState.filteredFolders.take(5).forEach { folder ->
+                                        Surface(
+                                            onClick = { openFolderId = folder.folderId },
+                                            color = ChampagneTint,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, HeritageGold)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.FolderOpen,
+                                                    contentDescription = null,
+                                                    tint = RoyalMaroon,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "${folder.customerName} (${folder.phone.takeLast(4).ifBlank { "Folder" }})",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = RoyalMaroon
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // View Switcher: Customer Folders vs All Entries
+                            Surface(
+                                shape = RoundedCornerShape(15.dp),
+                                color = WarmSurfaceVariant,
+                                border = BorderStroke(1.dp, GoldenOutlineStrong),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ViewModeTab(
+                                        label = "Customer Folders (${uiState.filteredFolders.size})",
+                                        icon = Icons.Outlined.FolderOpen,
+                                        selected = uiState.viewMode == LedgerViewMode.FOLDERS,
+                                        onClick = { viewModel.onViewModeSelect(LedgerViewMode.FOLDERS) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("view_mode_folders")
+                                    )
+                                    ViewModeTab(
+                                        label = "All Entries (${uiState.filteredEntries.size})",
+                                        icon = Icons.Outlined.ReceiptLong,
+                                        selected = uiState.viewMode == LedgerViewMode.ENTRIES,
+                                        onClick = { viewModel.onViewModeSelect(LedgerViewMode.ENTRIES) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("view_mode_entries")
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -305,20 +451,29 @@ fun AbhishekJewellersApp(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "Bahi-Khata Register",
+                                        text = if (uiState.viewMode == LedgerViewMode.FOLDERS) {
+                                            "Customer Folders"
+                                        } else {
+                                            "Bahi-Khata Register"
+                                        },
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = RoyalMaroon
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
-                                        color = com.example.ui.theme.HeritageGoldContainer,
+                                        color = HeritageGoldContainer,
                                         shape = RoundedCornerShape(99.dp),
                                         border = BorderStroke(0.8.dp, HeritageGold.copy(alpha = 0.5f))
                                     ) {
+                                        val badgeCount = if (uiState.viewMode == LedgerViewMode.FOLDERS) {
+                                            uiState.filteredFolders.size
+                                        } else {
+                                            uiState.filteredEntries.size
+                                        }
                                         Text(
-                                            text = "${uiState.filteredEntries.size}",
+                                            text = "$badgeCount",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = com.example.ui.theme.OnHeritageGoldContainer,
+                                            color = OnHeritageGoldContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -341,94 +496,161 @@ fun AbhishekJewellersApp(
                     }
                 }
 
-                // Ledger Entries or Empty State
-                if (uiState.filteredEntries.isEmpty()) {
-                    item(key = "empty_state") {
-                        EmptyLedgerState(
-                            hasAnyEntries = uiState.allEntries.isNotEmpty(),
-                            onAddFirstEntry = {
-                                editingEntry = null
-                                showAddEntrySheet = true
-                            },
-                            onClearFilters = {
-                                viewModel.onSearchQueryChange("")
-                                viewModel.onFilterSelect(LedgerFilter.ALL)
-                            },
-                            onReloadSample = viewModel::reloadSampleData
-                        )
-                    }
-                } else if (isWideScreen) {
-                    // Responsive 2-column paired rows for tablets / wide screens
-                    val pairs = uiState.filteredEntries.chunked(2)
-                    items(
-                        items = pairs,
-                        key = { pair -> pair.joinToString("_") { it.entry.id.toString() } }
-                    ) { rowItems ->
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .widthIn(max = 1080.dp)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top
+                // Content List: Customer Folders OR All Entries
+                if (uiState.viewMode == LedgerViewMode.FOLDERS) {
+                    if (uiState.filteredFolders.isEmpty()) {
+                        item(key = "empty_folders") {
+                            EmptyLedgerState(
+                                hasAnyEntries = uiState.allEntries.isNotEmpty(),
+                                onAddFirstEntry = {
+                                    calculatorPrelinkedCustomer = null
+                                    showRateCalculatorSheet = true
+                                },
+                                onClearFilters = {
+                                    viewModel.onSearchQueryChange("")
+                                    viewModel.onFilterSelect(LedgerFilter.ALL)
+                                },
+                                onReloadSample = viewModel::reloadSampleData
+                            )
+                        }
+                    } else if (isWideScreen) {
+                        val folderPairs = uiState.filteredFolders.chunked(2)
+                        items(
+                            items = folderPairs,
+                            key = { pair -> "fp_" + pair.joinToString("_") { it.folderId } }
+                        ) { rowFolders ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
                             ) {
-                                rowItems.forEach { entryWithPayments ->
-                                    LedgerEntryCard(
-                                        item = entryWithPayments,
-                                        isExpanded = uiState.expandedEntryIds.contains(entryWithPayments.entry.id),
-                                        onToggleExpand = { viewModel.toggleExpand(entryWithPayments.entry.id) },
-                                        onCallCustomer = { phone -> dialCustomer(context, phone) },
-                                        onAddPayment = { jamaTarget = entryWithPayments },
-                                        onSettleGirvi = { settleGirviTarget = entryWithPayments },
-                                        onOpenParchi = { parchiTarget = entryWithPayments },
-                                        onEdit = {
-                                            editingEntry = entryWithPayments.entry
-                                            showAddEntrySheet = true
-                                        },
-                                        onDelete = { deleteEntryTarget = entryWithPayments.entry },
-                                        onDeletePayment = { payment ->
-                                            deletePaymentTarget = entryWithPayments.entry.id to payment
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .widthIn(max = 1080.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    rowFolders.forEach { folder ->
+                                        CustomerFolderCard(
+                                            folder = folder,
+                                            onOpenFolder = { openFolderId = folder.folderId },
+                                            onCallCustomer = { phone -> dialCustomer(context, phone) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowFolders.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
-                                if (rowItems.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = uiState.filteredFolders,
+                            key = { "f_${it.folderId}" }
+                        ) { folder ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                CustomerFolderCard(
+                                    folder = folder,
+                                    onOpenFolder = { openFolderId = folder.folderId },
+                                    onCallCustomer = { phone -> dialCustomer(context, phone) }
+                                )
                             }
                         }
                     }
                 } else {
-                    items(
-                        items = uiState.filteredEntries,
-                        key = { it.entry.id }
-                    ) { entryWithPayments ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                        ) {
-                            LedgerEntryCard(
-                                item = entryWithPayments,
-                                isExpanded = uiState.expandedEntryIds.contains(entryWithPayments.entry.id),
-                                onToggleExpand = { viewModel.toggleExpand(entryWithPayments.entry.id) },
-                                onCallCustomer = { phone -> dialCustomer(context, phone) },
-                                onAddPayment = { jamaTarget = entryWithPayments },
-                                onSettleGirvi = { settleGirviTarget = entryWithPayments },
-                                onOpenParchi = { parchiTarget = entryWithPayments },
-                                onEdit = {
-                                    editingEntry = entryWithPayments.entry
+                    if (uiState.filteredEntries.isEmpty()) {
+                        item(key = "empty_state") {
+                            EmptyLedgerState(
+                                hasAnyEntries = uiState.allEntries.isNotEmpty(),
+                                onAddFirstEntry = {
+                                    editingEntry = null
                                     showAddEntrySheet = true
                                 },
-                                onDelete = { deleteEntryTarget = entryWithPayments.entry },
-                                onDeletePayment = { payment ->
-                                    deletePaymentTarget = entryWithPayments.entry.id to payment
-                                }
+                                onClearFilters = {
+                                    viewModel.onSearchQueryChange("")
+                                    viewModel.onFilterSelect(LedgerFilter.ALL)
+                                },
+                                onReloadSample = viewModel::reloadSampleData
                             )
+                        }
+                    } else if (isWideScreen) {
+                        val pairs = uiState.filteredEntries.chunked(2)
+                        items(
+                            items = pairs,
+                            key = { pair -> pair.joinToString("_") { it.entry.id.toString() } }
+                        ) { rowItems ->
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .widthIn(max = 1080.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    rowItems.forEach { entryWithPayments ->
+                                        LedgerEntryCard(
+                                            item = entryWithPayments,
+                                            isExpanded = uiState.expandedEntryIds.contains(entryWithPayments.entry.id),
+                                            onToggleExpand = { viewModel.toggleExpand(entryWithPayments.entry.id) },
+                                            onCallCustomer = { phone -> dialCustomer(context, phone) },
+                                            onAddPayment = { jamaTarget = entryWithPayments },
+                                            onSettleGirvi = { settleGirviTarget = entryWithPayments },
+                                            onOpenParchi = { parchiTarget = entryWithPayments },
+                                            onEdit = {
+                                                editingEntry = entryWithPayments.entry
+                                                showAddEntrySheet = true
+                                            },
+                                            onDelete = { deleteEntryTarget = entryWithPayments.entry },
+                                            onDeletePayment = { payment ->
+                                                deletePaymentTarget = entryWithPayments.entry.id to payment
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowItems.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = uiState.filteredEntries,
+                            key = { it.entry.id }
+                        ) { entryWithPayments ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                LedgerEntryCard(
+                                    item = entryWithPayments,
+                                    isExpanded = uiState.expandedEntryIds.contains(entryWithPayments.entry.id),
+                                    onToggleExpand = { viewModel.toggleExpand(entryWithPayments.entry.id) },
+                                    onCallCustomer = { phone -> dialCustomer(context, phone) },
+                                    onAddPayment = { jamaTarget = entryWithPayments },
+                                    onSettleGirvi = { settleGirviTarget = entryWithPayments },
+                                    onOpenParchi = { parchiTarget = entryWithPayments },
+                                    onEdit = {
+                                        editingEntry = entryWithPayments.entry
+                                        showAddEntrySheet = true
+                                    },
+                                    onDelete = { deleteEntryTarget = entryWithPayments.entry },
+                                    onDeletePayment = { payment ->
+                                        deletePaymentTarget = entryWithPayments.entry.id to payment
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -436,7 +658,54 @@ fun AbhishekJewellersApp(
         }
     }
 
-    // Add / Edit Entry Bottom Sheet
+    // Today's Metal Rates Modal
+    if (showTodayRatesDialog) {
+        TodayRatesDialog(
+            currentRates = uiState.dailyRates,
+            onDismiss = { showTodayRatesDialog = false },
+            onSaveRates = viewModel::updateDailyRates
+        )
+    }
+
+    // Item Rate Calculator Modal (standalone or pre-linked to a Customer Folder)
+    if (showRateCalculatorSheet) {
+        ItemRateCalculatorSheet(
+            dailyRates = uiState.dailyRates,
+            existingFolders = uiState.allFolders,
+            prelinkedCustomer = calculatorPrelinkedCustomer,
+            onDismiss = {
+                showRateCalculatorSheet = false
+                calculatorPrelinkedCustomer = null
+            },
+            onSaveToCustomerFolder = { entry, advanceAmt, advanceMode ->
+                viewModel.saveNewEntry(entry, advanceAmt, advanceMode)
+                openFolderId = KhataViewModel.buildFolderId(entry.phone, entry.customerName)
+            }
+        )
+    }
+
+    // Customer Folder Detail Modal
+    activeCustomerFolder?.let { folder ->
+        CustomerFolderDetailSheet(
+            folder = folder,
+            onDismiss = { openFolderId = null },
+            onCallCustomer = { phone -> dialCustomer(context, phone) },
+            onAddNewEntryWithCalculator = {
+                calculatorPrelinkedCustomer = folder
+                showRateCalculatorSheet = true
+            },
+            onAddPayment = { item -> jamaTarget = item },
+            onSettleGirvi = { item -> settleGirviTarget = item },
+            onOpenParchi = { item -> parchiTarget = item },
+            onEditEntry = { entry ->
+                editingEntry = entry
+                showAddEntrySheet = true
+            },
+            onDeleteEntry = { entry -> deleteEntryTarget = entry }
+        )
+    }
+
+    // Add / Edit Entry Bottom Sheet (Udhaar & Girvi)
     if (showAddEntrySheet) {
         AddEditEntrySheet(
             editingEntry = editingEntry,
@@ -579,6 +848,44 @@ fun AbhishekJewellersApp(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ViewModeTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick),
+        color = if (selected) RoyalMaroon else Color.Transparent,
+        shape = RoundedCornerShape(11.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) HeritageGoldBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
     }
 }
 
