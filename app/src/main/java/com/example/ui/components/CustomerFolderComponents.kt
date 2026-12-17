@@ -316,7 +316,7 @@ fun CustomerFolderDetailSheet(
     folder: CustomerFolder,
     onDismiss: () -> Unit,
     onCallCustomer: (String) -> Unit,
-    onAddNewEntryWithCalculator: () -> Unit,
+    onAddNewEntry: () -> Unit,
     onAddPayment: (KhataEntryWithPayments) -> Unit,
     onSettleGirvi: (KhataEntryWithPayments) -> Unit,
     onOpenParchi: (KhataEntryWithPayments) -> Unit,
@@ -468,9 +468,9 @@ fun CustomerFolderDetailSheet(
                 )
             }
 
-            // "+ Add New Entry" button inside the folder -> opens Item Rate Calculator pre-linked
+            // "+ Add New Entry" button inside the folder -> opens unified Naya Khata form pre-linked
             Button(
-                onClick = onAddNewEntryWithCalculator,
+                onClick = onAddNewEntry,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = RoyalMaroon,
@@ -490,7 +490,7 @@ fun CustomerFolderDetailSheet(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "+ Add New Entry (Rate Calculator)",
+                    text = "+ Add New Entry",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                 )
             }

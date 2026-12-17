@@ -34,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -53,7 +52,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -92,7 +90,6 @@ import com.example.ui.components.CustomerFolderCard
 import com.example.ui.components.CustomerFolderDetailSheet
 import com.example.ui.components.EmptyRemindersState
 import com.example.ui.components.GirviSettleDialog
-import com.example.ui.components.ItemRateCalculatorSheet
 import com.example.ui.components.JamaPaymentDialog
 import com.example.ui.components.LedgerEntryCard
 import com.example.ui.components.ParchiReceiptDialog
@@ -135,10 +132,9 @@ fun AbhishekJewellersApp(
     var showBackupSheet by remember { mutableStateOf(false) }
     var pendingImportReplaceMode by remember { mutableStateOf(false) }
 
-    // Daily Rates, Item Rate Calculator, Customer Folder & Reminders states
+    // Daily Rates, Customer Folder & Reminders states
     var showTodayRatesDialog by remember { mutableStateOf(false) }
-    var showRateCalculatorSheet by remember { mutableStateOf(false) }
-    var calculatorPrelinkedCustomer by remember { mutableStateOf<CustomerFolder?>(null) }
+    var prelinkedCustomer by remember { mutableStateOf<CustomerFolder?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var reminderTarget by remember { mutableStateOf<KhataEntryWithPayments?>(null) }
 
@@ -184,64 +180,35 @@ fun AbhishekJewellersApp(
             )
         },
         floatingActionButton = {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // Single Unified Naya Khata FAB
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.25.dp, HeritageGoldBright),
+                shadowElevation = 8.dp,
+                color = Color.Transparent,
                 modifier = Modifier.navigationBarsPadding()
             ) {
-                // Quick Rate Calculator mini FAB
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, HeritageGold),
-                    shadowElevation = 5.dp,
-                    color = Color.Transparent
-                ) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            calculatorPrelinkedCustomer = null
-                            showRateCalculatorSheet = true
-                        },
-                        containerColor = ChampagneTint,
-                        contentColor = RoyalMaroon,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.testTag("fab_rate_calculator")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Calculate,
-                            contentDescription = "Open Item Rate Calculator",
-                            tint = RoyalMaroon
-                        )
-                    }
-                }
-
-                // Primary Naya Khata FAB
-                Surface(
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        editingEntry = null
+                        prelinkedCustomer = null
+                        showAddEntrySheet = true
+                    },
+                    containerColor = RoyalMaroon,
+                    contentColor = Color.White,
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.25.dp, HeritageGoldBright),
-                    shadowElevation = 8.dp,
-                    color = Color.Transparent
+                    modifier = Modifier.testTag("add_new_entry_fab")
                 ) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            editingEntry = null
-                            showAddEntrySheet = true
-                        },
-                        containerColor = RoyalMaroon,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.testTag("add_new_entry_fab")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = HeritageGoldBright
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_new_entry),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = HeritageGoldBright
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.action_new_entry),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
                 }
             }
         }
@@ -292,14 +259,10 @@ fun AbhishekJewellersApp(
                                 Spacer(modifier = Modifier.height(10.dp))
                             }
 
-                            // Today's Metal Rates Strip (24K, 22K, 18K, Silver) + Quick Rate Calc
+                            // Today's Metal Rates Strip (24K, 22K, 18K, Silver)
                             TodayRatesStrip(
                                 rates = uiState.dailyRates,
-                                onEditRatesClick = { showTodayRatesDialog = true },
-                                onOpenCalculatorClick = {
-                                    calculatorPrelinkedCustomer = null
-                                    showRateCalculatorSheet = true
-                                }
+                                onEditRatesClick = { showTodayRatesDialog = true }
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -536,8 +499,9 @@ fun AbhishekJewellersApp(
                             EmptyLedgerState(
                                 hasAnyEntries = uiState.allEntries.isNotEmpty(),
                                 onAddFirstEntry = {
-                                    calculatorPrelinkedCustomer = null
-                                    showRateCalculatorSheet = true
+                                    editingEntry = null
+                                    prelinkedCustomer = null
+                                    showAddEntrySheet = true
                                 },
                                 onClearFilters = {
                                     viewModel.onSearchQueryChange("")
@@ -780,32 +744,16 @@ fun AbhishekJewellersApp(
         )
     }
 
-    // Item Rate Calculator / Multi-Item Billing Modal
-    if (showRateCalculatorSheet) {
-        ItemRateCalculatorSheet(
-            dailyRates = uiState.dailyRates,
-            existingFolders = uiState.allFolders,
-            prelinkedCustomer = calculatorPrelinkedCustomer,
-            onDismiss = {
-                showRateCalculatorSheet = false
-                calculatorPrelinkedCustomer = null
-            },
-            onSaveToCustomerFolder = { entry, advanceAmt, advanceMode, billItems ->
-                viewModel.saveNewEntry(entry, advanceAmt, advanceMode, billItems)
-                openFolderId = KhataViewModel.buildFolderId(entry.phone, entry.customerName)
-            }
-        )
-    }
-
     // Customer Folder Detail Modal
     activeCustomerFolder?.let { folder ->
         CustomerFolderDetailSheet(
             folder = folder,
             onDismiss = { openFolderId = null },
             onCallCustomer = { phone -> dialCustomer(context, phone) },
-            onAddNewEntryWithCalculator = {
-                calculatorPrelinkedCustomer = folder
-                showRateCalculatorSheet = true
+            onAddNewEntry = {
+                editingEntry = null
+                prelinkedCustomer = folder
+                showAddEntrySheet = true
             },
             onAddPayment = { item -> jamaTarget = item },
             onSettleGirvi = { item -> settleGirviTarget = item },
@@ -813,6 +761,7 @@ fun AbhishekJewellersApp(
             onSetReminder = { item -> reminderTarget = item },
             onEditEntry = { entry ->
                 editingEntry = entry
+                prelinkedCustomer = null
                 showAddEntrySheet = true
             },
             onDeleteEntry = { entry -> deleteEntryTarget = entry }
@@ -830,16 +779,21 @@ fun AbhishekJewellersApp(
         )
     }
 
-    // Add / Edit Entry Bottom Sheet (Udhaar & Girvi)
+    // Unified Naya Khata / Edit Entry Bottom Sheet (includes Customer Details, Multi-Item Rate Calculator, Discount, GST & Reminder)
     if (showAddEntrySheet) {
         AddEditEntrySheet(
+            dailyRates = uiState.dailyRates,
+            existingFolders = uiState.allFolders,
+            prelinkedCustomer = prelinkedCustomer,
             editingEntry = editingEntry,
             onDismiss = {
                 showAddEntrySheet = false
                 editingEntry = null
+                prelinkedCustomer = null
             },
-            onSaveNew = { entry, advance, mode ->
-                viewModel.saveNewEntry(entry, advance, mode)
+            onSaveNew = { entry, advance, mode, billItems ->
+                viewModel.saveNewEntry(entry, advance, mode, billItems)
+                openFolderId = KhataViewModel.buildFolderId(entry.phone, entry.customerName)
             },
             onUpdateExisting = { updated ->
                 viewModel.updateExistingEntry(updated)

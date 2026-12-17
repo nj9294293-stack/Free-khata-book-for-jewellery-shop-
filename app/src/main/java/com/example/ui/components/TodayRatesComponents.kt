@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CurrencyRupee
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
@@ -62,13 +61,12 @@ import com.example.ui.theme.UdhaarCrimson
 import com.example.util.IndianFormatters
 
 /**
- * Compact "Today's Rates" bar with quick rate editing and 1-tap Item Rate Calculator launch.
+ * Compact "Today's Rates" bar with quick 1-tap rate editing.
  */
 @Composable
 fun TodayRatesStrip(
     rates: DailyMetalRates,
     onEditRatesClick: () -> Unit,
-    onOpenCalculatorClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -131,33 +129,6 @@ fun TodayRatesStrip(
                                 color = OnHeritageGoldContainer
                             )
                         }
-                    }
-                }
-
-                // Quick Item Rate Calculator Launch Pill
-                Surface(
-                    onClick = onOpenCalculatorClick,
-                    shape = RoundedCornerShape(10.dp),
-                    color = RoyalMaroon,
-                    border = BorderStroke(0.8.dp, HeritageGoldBright),
-                    modifier = Modifier.testTag("open_rate_calculator_button")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Calculate,
-                            contentDescription = null,
-                            tint = HeritageGoldBright,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Rate Calc",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
-                        )
                     }
                 }
             }
